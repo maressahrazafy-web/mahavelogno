@@ -1,0 +1,196 @@
+<ng-template #kpi let-label="label" let-k="k" let-unit="unit" let-money="money" let-low="low" let-icon="icon">
+  <div class="card tile">
+    <span class="lbl"><i class="pi {{ icon }}"></i>{{ label | t }}</span>
+    <span class="val">@if (k?.value === null || k?.value === undefined) { — } @else if (money) { {{ k.value | ar }} } @else { {{ k.value | number: '1.0-1':'fr-MG' }}<small>{{ unit }}</small> }</span>
+    @if (compare && k?.changePct !== undefined && k?.changePct !== null) {
+      <span class="chg {{ trend(k, low) }}"><i class="pi" [class.pi-arrow-up-right]="k.changePct > 0" [class.pi-arrow-down-right]="k.changePct < 0" [class.pi-minus]="k.changePct === 0"></i>
+        <span class="num">{{ k.changePct > 0 ? '+' : '' }}{{ k.changePct | number: '1.0-1':'fr-MG' }} %</span> <span class="muted">{{ 'rep.vsPrevious' | t }}</span></span>
+    }
+  </div>
+</ng-template>
+
+<div class="page">
+  <div class="page-head">
+    <div><h1>{{ 'rep.title' | t }}</h1><div class="sub">{{ period().from | d }} → {{ period().to | d }}</div></div>
+    <div class="toolbar">
+      <p-select [options]="presetOpts()" [(ngModel)]="preset" optionLabel="label" optionValue="value" (onChange)="onPreset()" />
+      @if (preset === 'custom') { <p-datepicker [(ngModel)]="range" selectionMode="range" dateFormat="dd/mm/yy" [showIcon]="true" [maxDate]="today" (onSelect)="onRange()" [readonlyInput]="true" /> }
+      <label class="chk"><p-checkbox [binary]="true" [(ngModel)]="compare" (onChange)="load()" /> {{ 'rep.compare' | t }}</label>
+      @if (exportItems.length) { <p-button [label]="'rep.export' | t" icon="pi pi-download" severity="secondary" [outlined]="true" (onClick)="em.toggle($event)" /><p-menu #em [model]="exportItems" [popup]="true" appendTo="body" /> }
+    </div>
+  </div>
+
+  <p-tabs [value]="tab" (valueChange)="setTab($any($event))" scrollable>
+    <p-tablist>@for (t of tabs(); track t.key) { <p-tab [value]="t.key"><i class="pi {{ t.icon }}"></i> {{ 'rep.' + t.key | t }}</p-tab> }</p-tablist>
+    <p-tabpanels>
+      <!-- Vue d'ensemble -->
+      <p-tabpanel value="overview">
+        @if (overview(); as o) {
+          <div class="section-label">{{ 'rep.clinical' | t }}</div>
+          <div class="tiles">
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.patientsSeen', k: o['activity']?.patientsSeen, icon: 'pi-users' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.consultations', k: o['activity']?.consultations, icon: 'pi-heart' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.newPatients', k: o['activity']?.newPatients, icon: 'pi-user-plus' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.appointments', k: o['activity']?.appointments, icon: 'pi-calendar' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.noShowRate', k: o['activity']?.noShowRatePct, unit: ' %', low: true, icon: 'pi-calendar-times' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.avgWait', k: o['activity']?.avgWaitMinutes, unit: ' min', low: true, icon: 'pi-clock' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.labTurnaround', k: o['activity']?.labTurnaroundHours, unit: ' h', low: true, icon: 'pi-filter' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.avgLos', k: o['activity']?.avgLengthOfStayDays, unit: ' j', low: true, icon: 'pi-building' }" />
+          </div>
+          @if (o['finance']) {
+            <div class="section-label">{{ 'rep.finance' | t }}</div>
+            <div class="tiles">
+              <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.collectedNet', k: o['finance'].collectedNet, money: true, icon: 'pi-wallet' }" />
+              <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.invoiced', k: o['finance'].invoiced, money: true, icon: 'pi-receipt' }" />
+              <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.insurerShare', k: o['finance'].insurerShare, money: true, icon: 'pi-shield' }" />
+              <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.outstanding', k: { value: o['finance'].outstandingNow?.amount }, money: true, icon: 'pi-clock' }" />
+            </div>
+          }
+          <div class="grid cols-2">
+            @if (o['hospitalNow']; as h) {
+              <div class="card"><div class="card-title"><h3><i class="pi pi-building"></i> {{ 'rep.occupancy' | t }}</h3></div>
+                <div class="big">{{ h.occupancyRatePct | number: '1.0-1':'fr-MG' }} %</div><div class="meter"><span [style.width.%]="h.occupancyRatePct"></span></div>
+                <div class="small muted">{{ h.occupied }} / {{ h.beds }} · {{ 'hosp.requested' | t }} : {{ h.admissionRequests }}</div></div>
+            }
+            @if (o['pharmacyNow']; as p) {
+              <div class="card"><div class="card-title"><h3><i class="pi pi-box"></i> {{ 'rep.pharmacy' | t }}</h3></div>
+                <dl class="dl"><dt>{{ 'rep.stockValue' | t }}</dt><dd><b>{{ p.stockValue | ar }}</b></dd><dt>{{ 'rep.belowReorder' | t }}</dt><dd [class.flag]="p.belowReorder">{{ p.belowReorder }}</dd>
+                  <dt>{{ 'rep.outOfStock' | t }}</dt><dd [class.flag]="p.outOfStock">{{ p.outOfStock }}</dd><dt>{{ 'rep.expiring90' | t }}</dt><dd>{{ p.expiringIn90DaysValue | ar }}</dd></dl></div>
+            }
+          </div>
+        } @else { <p-skeleton height="320px" /> }
+      </p-tabpanel>
+
+      <!-- Clinique -->
+      <p-tabpanel value="clinical">
+        @if (clinical(); as c) {
+          <div class="tiles">
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.consultations', k: c['summary']?.consultations, icon: 'pi-heart' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.patientsSeen', k: c['summary']?.patientsSeen, icon: 'pi-users' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.newPatients', k: c['summary']?.newPatients, icon: 'pi-user-plus' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.avgWait', k: c['summary']?.avgWaitMinutes, unit: ' min', low: true, icon: 'pi-clock' }" />
+          </div>
+          <div class="card">
+            <div class="card-title"><h3>{{ 'rep.consultations' | t }} · {{ 'rep.perDay' | t }}</h3><p-button size="small" [text]="true" [label]="(asTable()['cpd'] ? 'rep.chartView' : 'rep.tableView') | t" (onClick)="toggle('cpd')" /></div>
+            @if (!asTable()['cpd']) {
+              <app-chart type="line" [labels]="days(c['consultationsPerDay'])" [series]="[{ label: ('rep.consultations' | t), data: col(c['consultationsPerDay'], 'consultations') }, { label: ('rep.patients' | t), data: col(c['consultationsPerDay'], 'patients') }]" [ariaLabel]="'rep.consultations' | t" />
+            } @else {
+              <div class="tw"><table class="t"><thead><tr><th>{{ 'common.date' | t }}</th><th class="n">{{ 'rep.consultations' | t }}</th><th class="n">{{ 'rep.patients' | t }}</th></tr></thead>
+                <tbody>@for (r of c['consultationsPerDay']; track r.day) { <tr><td>{{ r.day | d }}</td><td class="n">{{ r.consultations }}</td><td class="n">{{ r.patients }}</td></tr> }</tbody></table></div>
+            }
+          </div>
+          <div class="grid cols-2">
+            <div class="card"><div class="card-title"><h3>{{ 'rep.byDoctor' | t }}</h3></div>
+              <table class="t"><thead><tr><th>{{ 'consult.doctor' | t }}</th><th class="n">{{ 'rep.consultations' | t }}</th><th class="n">{{ 'rep.patients' | t }}</th><th class="n">{{ 'rep.avgShort' | t }}</th></tr></thead>
+                <tbody>@for (d of c['byDoctor']; track d.name) { <tr><td><b>{{ d.name }}</b><div class="tiny muted">{{ d.specialty }}</div></td><td class="n">{{ d.consultations }}</td><td class="n">{{ d.patients }}</td><td class="n">{{ d.avgMinutes | number: '1.0-1':'fr-MG' }} min</td></tr> }</tbody></table></div>
+            <div class="card"><div class="card-title"><h3>{{ 'rep.topDiagnoses' | t }}</h3></div>
+              @for (d of (c['topDiagnoses'] ?? []).slice(0, 10); track d.code) {
+                <div class="hb"><span class="mono code">{{ d.code }}</span><span class="grow lab">{{ d.label }}</span><b>{{ d.count }}</b>
+                  <div class="bar"><span [style.width.%]="d.count / c['topDiagnoses'][0].count * 100"></span></div></div>
+              }</div>
+          </div>
+          <div class="grid cols-2">
+            <div class="card"><div class="card-title"><h3>{{ 'rep.byStatus' | t }}</h3></div>
+              <app-chart type="doughnut" [height]="220" [labels]="top6(c['appointments']?.byStatus, 'count', 'label').labels" [series]="[{ label: ('rep.appointments' | t), data: top6(c['appointments']?.byStatus, 'count', 'label').data }]" />
+            </div>
+            <div class="card"><div class="card-title"><h3>{{ 'rep.byChannel' | t }}</h3></div>
+              <app-chart type="hbar" [height]="220" [labels]="top6(c['appointments']?.byChannel, 'count', 'label').labels" [series]="[{ label: ('rep.appointments' | t), data: top6(c['appointments']?.byChannel, 'count', 'label').data, color: 1 }]" />
+            </div>
+          </div>
+          <div class="card"><div class="card-title"><h3>{{ 'rep.waitingPerDay' | t }}</h3></div>
+            <app-chart type="bar" [height]="220" unit="min" [labels]="days(c['waitingPerDay'])" [series]="[{ label: ('rep.avgWait' | t), data: col(c['waitingPerDay'], 'avgMinutes'), color: 1 }]" /></div>
+          <div class="grid cols-2">
+            <div class="card"><div class="card-title"><h3>{{ 'rep.labByTest' | t }}</h3></div>
+              <table class="t"><thead><tr><th>{{ 'lab.tests' | t }}</th><th class="n">{{ 'rep.count' | t }}</th><th class="n">{{ 'rep.target' | t }}</th><th class="n">{{ 'rep.median' | t }}</th><th class="n">{{ 'rep.onTime' | t }}</th></tr></thead>
+                <tbody>@for (l of c['laboratory']?.byTest; track l.code) { <tr><td>{{ l.name }}</td><td class="n">{{ l.requests }}</td><td class="n">{{ l.targetHours }} h</td><td class="n">{{ l.medianHours | number: '1.0-1':'fr-MG' }} h</td>
+                  <td class="n" [class.flag]="l.onTimePct < 80"><b>{{ l.onTimePct | number: '1.0-0':'fr-MG' }} %</b></td></tr> }</tbody></table></div>
+            <div class="card"><div class="card-title"><h3>{{ 'rep.imagingByModality' | t }} · {{ 'rep.hospital' | t }}</h3></div>
+              <table class="t"><tbody>@for (m of c['imaging']; track m.modality) { <tr><td>{{ 'imaging.modalities.' + m.modality | t }}</td><td class="n">{{ m.exams }}</td><td class="n muted">{{ m.avgReportHours | number: '1.0-1':'fr-MG' }} h</td></tr> }</tbody></table>
+              @if (c['hospital']; as h) { <dl class="dl" style="margin-top: 14px"><dt>{{ 'rep.admissions' | t }}</dt><dd>{{ h.admissions }}</dd><dt>{{ 'rep.discharges' | t }}</dt><dd>{{ h.discharges }}</dd>
+                <dt>{{ 'rep.avgLos' | t }}</dt><dd>{{ h.avgLengthOfStayDays | number: '1.0-1':'fr-MG' }} j</dd><dt>{{ 'rep.occupancy' | t }}</dt><dd>{{ h.occupancyRatePct | number: '1.0-1':'fr-MG' }} %</dd></dl> }</div>
+          </div>
+        } @else { <p-skeleton height="320px" /> }
+      </p-tabpanel>
+
+      <!-- Finances -->
+      <p-tabpanel value="finance">
+        @if (finance(); as f) {
+          <div class="tiles">
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.collectedNet', k: f['summary']?.collectedNet, money: true, icon: 'pi-wallet' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.invoiced', k: f['summary']?.invoiced, money: true, icon: 'pi-receipt' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.averageInvoice', k: f['summary']?.averageInvoice, money: true, icon: 'pi-chart-line' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.insurerShare', k: f['summary']?.insurerShare, money: true, icon: 'pi-shield' }" />
+          </div>
+          <div class="card"><div class="card-title"><h3>{{ 'rep.collectedPerDay' | t }}</h3><p-button size="small" [text]="true" [label]="(asTable()['col'] ? 'rep.chartView' : 'rep.tableView') | t" (onClick)="toggle('col')" /></div>
+            @if (!asTable()['col']) { <app-chart type="bar" unit="Ar" [labels]="days(f['collectedPerDay'])" [series]="[{ label: ('rep.collectedNet' | t), data: col(f['collectedPerDay'], 'net') }]" /> }
+            @else { <div class="tw"><table class="t"><tbody>@for (r of f['collectedPerDay']; track r.day) { <tr><td>{{ r.day | d }}</td><td class="n">{{ r.net | ar }}</td></tr> }</tbody></table></div> }
+          </div>
+          <div class="grid cols-2">
+            <div class="card"><div class="card-title"><h3>{{ 'rep.byMethod' | t }}</h3></div>
+              <app-chart type="doughnut" [height]="200" unit="Ar" [labels]="top6(f['byMethod'], 'amount', 'label').labels" [series]="[{ label: ('rep.amount' | t), data: top6(f['byMethod'], 'amount', 'label').data }]" />
+              <table class="t" style="margin-top: 10px"><tbody>@for (m of f['byMethod']; track m.method) { <tr><td>{{ 'bill.methods.' + m.method | t }}</td><td class="n muted">{{ m.payments }}</td><td class="n">{{ m.amount | ar }}</td><td class="n muted">{{ m.sharePct | number: '1.0-1':'fr-MG' }} %</td></tr> }</tbody></table></div>
+            <div class="card"><div class="card-title"><h3>{{ 'rep.byType' | t }}</h3></div>
+              @for (m of f['invoicedByType']; track m.type) { <div class="hb two"><span class="grow lab">{{ m.label }}</span><b>{{ m.amount | ar }}</b><div class="bar"><span [style.width.%]="m.sharePct"></span></div></div> }
+              <div class="section-label" style="margin-top: 16px">{{ 'rep.insurersToBill' | t }}</div>
+              <table class="t"><tbody>@for (i of f['insurersToBill']; track i.code) { <tr><td>{{ i.insurer }}</td><td class="n muted">{{ i.invoices }}</td><td class="n"><b>{{ i.amount | ar }}</b></td></tr> }</tbody></table></div>
+          </div>
+          <div class="grid cols-2">
+            <div class="card"><div class="card-title"><h3>{{ 'rep.outstandingByAge' | t }}</h3><b>{{ f['outstanding']?.total?.amount | ar }}</b></div>
+              <app-chart type="bar" [height]="200" unit="Ar" [labels]="col2(f['outstanding']?.byAge)" [series]="[{ label: ('rep.outstanding' | t), data: col(f['outstanding']?.byAge, 'amount'), color: 2 }]" />
+              <div class="section-label" style="margin-top: 14px">{{ 'rep.largest' | t }}</div>
+              <table class="t"><tbody>@for (l of (f['outstanding']?.largest ?? []).slice(0, 6); track l.invoiceId) { <tr><td class="mono small">{{ l.invoiceNo }}</td><td>{{ l.patient }}<div class="tiny muted">{{ l.phone | phone }}</div></td><td class="n muted">{{ l.days }} j</td><td class="n"><b>{{ l.balance | ar }}</b></td></tr> }</tbody></table></div>
+            <div class="card"><div class="card-title"><h3>{{ 'rep.cashSessions' | t }}</h3></div>
+              <dl class="dl"><dt>{{ 'rep.closed' | t }}</dt><dd>{{ f['cashSessions']?.closed }}</dd><dt>{{ 'rep.totalDifference' | t }}</dt><dd [class.flag]="f['cashSessions']?.totalDifference">{{ f['cashSessions']?.totalDifference | ar }}</dd>
+                <dt>{{ 'rep.toValidate' | t }}</dt><dd>{{ f['cashSessions']?.toValidate }}</dd></dl></div>
+          </div>
+        } @else { <p-skeleton height="320px" /> }
+      </p-tabpanel>
+
+      <!-- Pharmacie -->
+      <p-tabpanel value="pharmacy">
+        @if (pharmacy(); as p) {
+          <div class="tiles">
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.dispensations', k: { value: p['dispensations']?.delivered }, icon: 'pi-shopping-bag' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.salesValue', k: { value: p['dispensations']?.salesValue }, money: true, icon: 'pi-wallet' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.stockValue', k: { value: p['stockNow']?.stockValue }, money: true, icon: 'pi-box' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.losses', k: { value: p['lossesAtCost'] }, money: true, icon: 'pi-trash' }" />
+          </div>
+          <div class="grid cols-2">
+            <div class="card"><div class="card-title"><h3>{{ 'rep.topDrugs' | t }}</h3></div>
+              <app-chart type="hbar" [height]="300" [labels]="names(p['topDrugs'])" [series]="[{ label: ('bill.qty' | t), data: col(p['topDrugs'], 'quantity') }]" />
+              <table class="t" style="margin-top: 10px"><tbody>@for (d of p['topDrugs']; track d.code) { <tr><td>{{ d.name }}</td><td class="n">{{ d.quantity }}</td><td class="n muted">{{ d.value | ar }}</td></tr> }</tbody></table></div>
+            <div class="card"><div class="card-title"><h3>{{ 'rep.movements' | t }}</h3></div>
+              <table class="t"><tbody>@for (m of p['movements']; track m.type) { <tr><td>{{ m.label }}</td><td class="n muted">{{ m.movements }}</td><td class="n" [class.flag]="m.quantity < 0">{{ m.quantity }}</td><td class="n">{{ m.valueAtCost | ar }}</td></tr> }</tbody></table>
+              <dl class="dl" style="margin-top: 14px"><dt>{{ 'rep.counterSales' | t }}</dt><dd>{{ p['dispensations']?.counterSales }}</dd><dt>{{ 'rep.onPrescription' | t }}</dt><dd>{{ p['dispensations']?.onPrescription }}</dd>
+                <dt>{{ 'rep.expiring90' | t }}</dt><dd>{{ p['stockNow']?.expiringIn90DaysValue | ar }}</dd></dl>
+              @if (p['stockNow']?.toReorder?.length) { <div class="section-label" style="margin-top: 14px">{{ 'rep.toReorder' | t }}</div>
+                @for (r of p['stockNow'].toReorder; track r.code) { <div class="line"><b class="grow">{{ r.name }}</b>@if (r.isCritical) { <span class="pill danger">{{ 'pharm.critical' | t }}</span> }<span class="flag">{{ r.available }} / {{ r.reorderLevel }}</span></div> } }</div>
+          </div>
+        } @else { <p-skeleton height="320px" /> }
+      </p-tabpanel>
+
+      <!-- Mon activité -->
+      <p-tabpanel value="me">
+        @if (me(); as m) {
+          <div class="tiles">
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.consultations', k: m['summary']?.consultations, icon: 'pi-heart' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.patients', k: m['summary']?.patients, icon: 'pi-users' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.prescriptions', k: m['summary']?.prescriptions, icon: 'pi-file' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.labRequests', k: m['summary']?.labRequests, icon: 'pi-filter' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.imagingRequests', k: m['summary']?.imagingRequests, icon: 'pi-image' }" />
+            <ng-container *ngTemplateOutlet="kpi; context: { label: 'rep.avgConsultation', k: m['summary']?.avgConsultationMinutes, unit: ' min', icon: 'pi-clock' }" />
+          </div>
+          <div class="grid cols-2">
+            <div class="card"><div class="card-title"><h3>{{ 'rep.consultations' | t }} · {{ 'rep.perDay' | t }}</h3></div>
+              <app-chart type="bar" [labels]="days(m['consultationsPerDay'])" [series]="[{ label: ('rep.consultations' | t), data: col(m['consultationsPerDay'], 'consultations') }]" /></div>
+            <div class="card"><div class="card-title"><h3>{{ 'rep.topDiagnoses' | t }}</h3></div>
+              @for (d of (m['topDiagnoses'] ?? []).slice(0, 8); track d.code) { <div class="hb"><span class="mono code">{{ d.code }}</span><span class="grow lab">{{ d.label }}</span><b>{{ d.count }}</b>
+                <div class="bar"><span [style.width.%]="d.count / m['topDiagnoses'][0].count * 100"></span></div></div> }
+              @if (m['inpatientsNow']?.length) { <div class="section-label" style="margin-top: 14px">{{ 'rep.inpatientsNow' | t }}</div>
+                @for (s of m['inpatientsNow']; track $index) { <div class="line small"><b>{{ s.patient ?? s.name }}</b><span class="muted">{{ s.bed }}</span></div> } }</div>
+          </div>
+        } @else { <p-skeleton height="320px" /> }
+      </p-tabpanel>
+    </p-tabpanels>
+  </p-tabs>
+</div>

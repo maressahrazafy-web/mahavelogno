@@ -1,0 +1,36 @@
+.head { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+.head .id { flex: 1; min-width: 260px; }
+.head h1 { font-size: 1.4rem; }
+.head .meta { display: flex; gap: 14px; flex-wrap: wrap; color: var(--ink-soft); margin-top: 6px; align-items: center; }
+.head .meta a { color: var(--ink); text-decoration: none; }
+.icon-bubble.lg { width: 52px; height: 52px; font-size: 1.3rem; }
+.acts { display: flex; gap: 8px; }
+.progress { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px 16px; margin-bottom: 14px; }
+.step { display: flex; gap: 8px; align-items: center; padding: 6px 12px; border-radius: 999px; background: var(--bg); color: var(--ink-soft); font-size: 13px; font-weight: 600; }
+.step.done { background: #ecf7ee; color: var(--brand-ink); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 18px; align-items: start; }
+@media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } .side { position: static; } }
+.table-wrap { overflow-x: auto; }
+.res { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.res th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-soft); padding: 8px 10px; border-bottom: 1px solid var(--line); background: #fafbfc; }
+.res td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.res th.val, .res td.val { min-width: 190px; }
+.res tr.panel td { background: color-mix(in srgb, var(--brand) 5%, white); }
+.res .indent { padding-left: 14px; }
+.res td:first-child .mono { margin-left: 6px; }
+.res tr.abn td { background: #fffbf3; }
+.res tr.abn .v, .res tr.abn .fl { color: var(--warn); }
+.res tr.crit td { background: #fef2f2; }
+.res tr.crit .v, .res tr.crit .fl { color: var(--danger); }
+.res tr.crit td:first-child { box-shadow: inset 4px 0 0 var(--alert); }
+.res .fl { font-size: 12px; font-weight: 700; margin-left: 6px; }
+.res .num { display: flex; gap: 6px; align-items: center; }
+.res .num input { width: 110px; }
+.res .cmt { width: 100%; min-width: 120px; }
+.res .chk { margin-top: 4px; }
+.tiny { font-size: 11.5px; margin-top: 2px; }
+:host ::ng-deep .ml { margin-left: 8px; }
+.side { display: flex; flex-direction: column; gap: 12px; }
+.sample { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.barcode { letter-spacing: .12em; font-size: 13px; margin-top: 4px; color: var(--navy); }
+.res .v { margin-right: 4px; }

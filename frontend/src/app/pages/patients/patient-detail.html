@@ -1,0 +1,232 @@
+@if (p(); as pt) {
+<div class="page">
+  <a routerLink="/patients" class="small">← {{ 'patient.title' | t }}</a>
+  <div class="card hero">
+    <span class="avatar-initials lg">{{ pt.lastName[0] }}{{ pt.firstName[0] }}</span>
+    <div class="id">
+      <div class="row wrap"><h1>{{ pt.lastName }} <span class="fn">{{ pt.firstName }}</span></h1>
+        @if (pt.isDeceased) { <p-tag severity="contrast" [value]="'patient.deceased' | t" /> }</div>
+      <div class="meta">
+        <span class="mono">{{ pt.patientNo }}</span>
+        <span>{{ pt.age }} {{ 'common.years' | t }}{{ pt.dobIsEstimated ? ' ~' : '' }} · {{ sexLabel(pt.sex) }}</span>
+        <span><i class="pi pi-phone"></i> {{ pt.phone | phone }}</span>
+        @if (pt.bloodGroup && blood[pt.bloodGroup]) { <span class="pill"><i class="pi pi-heart-fill" style="color: #c2410c"></i>{{ blood[pt.bloodGroup] }}</span> }
+        @for (ins of pt.insurances; track ins.id) { @if (ins.isActive) { <span class="pill">{{ ins.insurer }} · {{ ins.coveragePct }} %</span> } }
+      </div>
+    </div>
+    <div class="acts">
+      @if (auth.can('appointments:create')) { <p-button [label]="'patient.bookAppointment' | t" icon="pi pi-calendar-plus" severity="secondary" (onClick)="book()" /> }
+      @if (auth.can('queue:manage')) { <p-button [label]="'patient.createTicket' | t" icon="pi pi-ticket" severity="secondary" (onClick)="ticket()" /> }
+      @if (auth.can('consultations:create')) { <p-button [label]="'consult.new' | t" icon="pi pi-heart" (onClick)="consult()" /> }
+      @if (auth.can('patients:update')) { <p-button [label]="'common.edit' | t" icon="pi pi-pencil" (onClick)="editOpen.set(true)" /> }
+    </div>
+  </div>
+
+  <p-tabs [value]="tab()" (valueChange)="onTab($event)" scrollable>
+    <p-tablist>
+      <p-tab value="summary"><i class="pi pi-id-card"></i> {{ 'patient.summary' | t }}</p-tab>
+      @if (auth.can('records:read')) {
+        <p-tab value="record"><i class="pi pi-folder-open"></i> {{ 'patient.medicalRecord' | t }}</p-tab>
+        <p-tab value="vitals"><i class="pi pi-wave-pulse"></i> {{ 'patient.vitals' | t }}</p-tab>
+      }
+      <p-tab value="consents"><i class="pi pi-check-square"></i> {{ 'patient.consents' | t }}</p-tab>
+      @if (auth.can('documents:read')) { <p-tab value="docs"><i class="pi pi-paperclip"></i> {{ 'patient.documents' | t }} <span class="pill">{{ docs().length }}</span></p-tab> }
+    </p-tablist>
+    <p-tabpanels>
+      <p-tabpanel value="summary">
+        <div class="grid cols-2">
+          <div class="card">
+            <div class="card-title"><h3>{{ 'patient.identity' | t }}</h3></div>
+            <dl class="dl">
+              <dt>{{ 'patient.dob' | t }}</dt><dd>{{ pt.dob | d }}</dd>
+              <dt>{{ 'patient.nationalId' | t }}</dt><dd class="mono">{{ pt.nationalId ?? '—' }}</dd>
+              <dt>{{ 'patient.maritalStatus' | t }}</dt><dd>{{ pt.maritalStatus ? ('marital.' + pt.maritalStatus | t) : '—' }}</dd>
+              <dt>{{ 'patient.occupation' | t }}</dt><dd>{{ pt.occupation ?? '—' }}</dd>
+              <dt>{{ 'patient.preferredLanguage' | t }}</dt><dd>{{ pt.preferredLanguage === 'mg' ? 'Malagasy' : 'Français' }}</dd>
+            </dl>
+          </div>
+          <div class="card">
+            <div class="card-title"><h3>{{ 'patient.contact' | t }}</h3></div>
+            <dl class="dl">
+              <dt>{{ 'patient.phone' | t }}</dt><dd class="mono">{{ pt.phone | phone }}{{ pt.phoneAlt ? ' · ' : '' }}{{ pt.phoneAlt ? (pt.phoneAlt | phone) : '' }}</dd>
+              <dt>{{ 'patient.email' | t }}</dt><dd>{{ pt.email ?? '—' }}</dd>
+              <dt>{{ 'patient.address' | t }}</dt><dd>{{ pt.address ?? '—' }}{{ pt.fokontany ? ', ' + pt.fokontany : '' }}{{ pt.city ? ' — ' + pt.city : '' }}</dd>
+            </dl>
+          </div>
+          <div class="card">
+            <div class="card-title"><h3>{{ 'patient.contacts' | t }}</h3></div>
+            @for (c of pt.contacts; track c.id) {
+              <div class="line"><b>{{ c.fullName }}</b><span class="muted">{{ c.relationship }}</span><span class="mono">{{ c.phone | phone }}</span>
+                @if (c.isLegalGuardian) { <p-tag severity="info" [value]="'patient.guardian' | t" /> }</div>
+            } @empty { <div class="muted">{{ 'common.none' | t }}</div> }
+          </div>
+          <div class="card">
+            <div class="card-title"><h3>{{ 'patient.insurance' | t }}</h3></div>
+            @for (i of pt.insurances; track i.id) {
+              <div class="line"><b>{{ i.insurer }}</b><span class="pill">{{ i.coveragePct }} %</span><span class="mono muted">{{ i.policyNo }}</span>
+                <span class="muted small">{{ 'patient.validUntil' | t }} {{ i.validTo ? (i.validTo | d) : '∞' }}</span></div>
+            } @empty { <div class="muted">{{ 'common.none' | t }}</div> }
+          </div>
+        </div>
+      </p-tabpanel>
+
+      <p-tabpanel value="record">
+        @if (record(); as r) {
+          @if (r.allergies.length) {
+            <div class="alert-strip danger" style="margin-bottom: 16px"><i class="pi pi-exclamation-circle"></i>
+              <div><b>{{ 'patient.allergies' | t }} :</b> @for (a of r.allergies; track a.id) { <span class="pill" style="margin: 2px">{{ a.substance }} · {{ 'severity.' + a.severity | t }}</span> }</div></div>
+          }
+          <div class="grid cols-2">
+            <div class="card">
+              <div class="card-title"><h3>{{ 'patient.allergies' | t }}</h3>@if (auth.can('records:write')) { <p-button icon="pi pi-plus" [text]="true" [label]="'common.add' | t" (onClick)="allergyOpen.set(true)" /> }</div>
+              @for (a of r.allergies; track a.id) {
+                <div class="line"><b>{{ a.substance }}</b><span class="muted">{{ 'allergenType.' + a.allergenType | t }}</span><span>{{ a.reaction }}</span><p-tag [severity]="sev(a.severity)" [value]="'severity.' + a.severity | t" /></div>
+              } @empty { <div class="muted">{{ 'patient.noAllergy' | t }}</div> }
+            </div>
+            <div class="card">
+              <div class="card-title"><h3>{{ 'patient.history' | t }}</h3></div>
+              @for (h of r.history; track h.id) {
+                <div class="line"><span class="mono muted">{{ h.icd10Code }}</span><b>{{ h.label }}</b>@if (h.isChronic) { <p-tag severity="warn" [value]="'patient.chronic' | t" /> }<span class="muted small">{{ h.onsetDate | d }}</span></div>
+              } @empty { <div class="muted">{{ 'common.none' | t }}</div> }
+            </div>
+            <div class="card">
+              <div class="card-title"><h3>{{ 'patient.activePrescriptions' | t }}</h3></div>
+              @for (rx of r.activePrescriptions; track rx.id) {
+                <div class="rx"><div class="row small muted"><span class="mono">{{ rx.prescriptionNo }}</span>{{ rx.issuedAt | d }} · {{ rx.prescriber }}</div>
+                  @for (l of rx.lines; track $index) { <div class="line"><b>{{ l.drug }}</b><span>{{ l.dose }} · {{ l.frequency }} · {{ l.durationDays }} j</span><span class="pill">{{ l.quantityDispensed }}/{{ l.quantity }}</span></div> }</div>
+              } @empty { <div class="muted">{{ 'common.none' | t }}</div> }
+            </div>
+            <div class="card">
+              <div class="card-title"><h3>{{ 'patient.labResults' | t }}</h3></div>
+              @for (l of r.labResults.slice(0, 12); track l.id) {
+                <div class="line"><b>{{ l.test }}</b><span class="mono" [class.flag]="l.flag && l.flag !== 'normal'">{{ l.value }} {{ l.unit }}</span>
+                  <span class="muted small">{{ l.refText ?? ((l.refLow ?? '') + '–' + (l.refHigh ?? '')) }}</span><span class="muted small">{{ l.validatedAt | d }}</span></div>
+              } @empty { <div class="muted">{{ 'common.none' | t }}</div> }
+            </div>
+          </div>
+          <div class="card" style="margin-top: 18px">
+            <div class="card-title"><h3>{{ 'patient.consultations' | t }}</h3></div>
+            <div class="timeline">
+              @for (c of r.consultations; track c.id) {
+                <div class="tl"><span class="tl-dot"></span>
+                  <div><div class="row wrap">@if (auth.can('consultations:read')) { <a [routerLink]="['/consultations', c.id]"><b>{{ c.date | d: true }}</b></a> } @else { <b>{{ c.date | d: true }}</b> }<span class="muted">{{ c.doctor }}</span></div>
+                    <div>{{ c.reason }}</div>
+                    @if (c.conclusion) { <div class="muted small">{{ c.conclusion }}</div> }
+                    <div class="row wrap">@for (dg of c.diagnoses; track dg.code) { <span class="pill"><span class="mono">{{ dg.code }}</span> {{ dg.label }}</span> }</div></div>
+                </div>
+              } @empty { <div class="muted">{{ 'common.none' | t }}</div> }
+            </div>
+            @if (r.imagingReports.length) {
+              <div class="card-title" style="margin-top: 18px"><h3>{{ 'patient.imagingReports' | t }}</h3></div>
+              @for (i of r.imagingReports; track i.id) { <div class="line"><b>{{ i.exam }}</b><span>{{ i.conclusion }}</span><span class="muted small">{{ i.date | d }} · {{ i.radiologist }}</span></div> }
+            }
+          </div>
+        } @else {
+          <div class="card empty"><i class="pi pi-lock"></i><p>{{ 'patient.recordPurposeHelp' | t }}</p><p-button [label]="'patient.openRecord' | t" icon="pi pi-folder-open" (onClick)="purposeOpen.set(true)" /></div>
+        }
+      </p-tabpanel>
+
+      <p-tabpanel value="vitals">
+        <div class="card flush">
+          <div class="card-title" style="padding: 16px 18px 0"><h3>{{ 'patient.vitals' | t }}</h3>
+            @if (auth.can('vitals:write')) { <p-button [label]="'patient.addVitals' | t" icon="pi pi-plus" (onClick)="vitalsOpen.set(true)" /> }</div>
+          <p-table [value]="record()?.vitals ?? []" [rows]="15" [paginator]="(record()?.vitals?.length ?? 0) > 15">
+            <ng-template #header><tr><th>{{ 'vitals.measuredAt' | t }}</th><th>{{ 'vitals.bp' | t }}</th><th>{{ 'vitals.heartRate' | t }}</th><th>{{ 'vitals.temperature' | t }}</th><th>{{ 'vitals.spo2' | t }}</th><th>{{ 'vitals.weight' | t }}</th><th>{{ 'vitals.bmi' | t }}</th><th>{{ 'vitals.glycemia' | t }}</th></tr></ng-template>
+            <ng-template #body let-v><tr>
+              <td>{{ v.measuredAt | d: true }}</td>
+              <td class="mono" [class.flag]="v.systolicBp >= 140 || v.diastolicBp >= 90">{{ v.systolicBp ?? '—' }}/{{ v.diastolicBp ?? '—' }}</td>
+              <td class="mono">{{ v.heartRate ?? '—' }}</td><td class="mono" [class.flag]="v.temperatureC >= 38">{{ v.temperatureC ?? '—' }} °C</td>
+              <td class="mono" [class.flag]="v.spo2 !== null && v.spo2 < 94">{{ v.spo2 ?? '—' }} %</td><td class="mono">{{ v.weightKg ?? '—' }} kg</td><td class="mono">{{ v.bmi ?? '—' }}</td><td class="mono">{{ v.glycemiaGL ?? '—' }}</td>
+            </tr></ng-template>
+            <ng-template #emptymessage><tr><td colspan="8"><div class="empty">{{ 'common.none' | t }}</div></td></tr></ng-template>
+          </p-table>
+        </div>
+      </p-tabpanel>
+
+      <p-tabpanel value="consents">
+        <div class="card flush">
+          <p-table [value]="consents()?.current ?? []">
+            <ng-template #header><tr><th>{{ 'patient.consents' | t }}</th><th>{{ 'common.status' | t }}</th><th>{{ 'common.date' | t }}</th><th></th></tr></ng-template>
+            <ng-template #body let-c><tr>
+              <td><b>{{ 'consent.' + c.consentType | t }}</b></td>
+              <td><p-tag [severity]="sev(c.status)" [value]="'consent.' + c.status | t" /></td>
+              <td>{{ c.since | d }}</td>
+              <td class="right">@if (auth.can('patients:update')) {
+                <p-button size="small" [text]="true" icon="pi pi-check" [label]="'consent.grant' | t" (onClick)="consent(c.consentType, true)" />
+                <p-button size="small" [text]="true" severity="danger" icon="pi pi-times" [label]="'consent.refuse' | t" (onClick)="consent(c.consentType, false)" /> }</td>
+            </tr></ng-template>
+          </p-table>
+          <div style="padding: 16px 18px"><div class="section-label">{{ 'consent.history' | t }}</div>
+            @for (h of consents()?.history ?? []; track h.id) {
+              <div class="line small"><span>{{ h.collectedAt | d: true }}</span><b>{{ 'consent.' + h.consentType | t }}</b>
+                <p-tag [severity]="h.revokedAt ? 'warn' : h.granted ? 'success' : 'danger'" [value]="(h.revokedAt ? 'consent.revoked' : h.granted ? 'consent.granted' : 'consent.refused') | t" />
+                <span class="muted">{{ h.methodLabel }} · {{ h.collectedBy }}</span>
+                @if (h.active && auth.can('patients:update')) { <p-button size="small" [text]="true" severity="warn" [label]="'consent.revoke' | t" (onClick)="revoke(h.id)" /> }</div>
+            }</div>
+        </div>
+      </p-tabpanel>
+
+      <p-tabpanel value="docs">
+        <div class="card flush">
+          <div class="card-title" style="padding: 16px 18px 0"><h3>{{ 'patient.documents' | t }}</h3>
+            @if (auth.can('documents:upload')) { <p-button [label]="'docs.upload' | t" icon="pi pi-upload" (onClick)="uploadOpen.set(true)" /> }</div>
+          <p-table [value]="docs()">
+            <ng-template #header><tr><th>{{ 'docs.category' | t }}</th><th>Fichier</th><th>{{ 'docs.size' | t }}</th><th>{{ 'common.date' | t }}</th><th></th></tr></ng-template>
+            <ng-template #body let-d><tr class="clickable" (click)="openDoc(d)">
+              <td><p-tag severity="secondary" [value]="'docs.cat.' + d.category | t" /></td><td><i class="pi" [class.pi-file-pdf]="d.mimeType === 'application/pdf'" [class.pi-image]="d.mimeType !== 'application/pdf'"></i> {{ d.fileName }}</td>
+              <td class="mono">{{ size(d.sizeBytes) }}</td><td>{{ d.createdAt | d: true }}</td><td class="right"><i class="pi pi-lock muted" [title]="'docs.encrypted' | t"></i></td>
+            </tr></ng-template>
+            <ng-template #emptymessage><tr><td colspan="5"><div class="empty"><i class="pi pi-paperclip"></i>{{ 'docs.empty' | t }}</div></td></tr></ng-template>
+          </p-table>
+        </div>
+      </p-tabpanel>
+    </p-tabpanels>
+  </p-tabs>
+</div>
+
+<p-dialog [(visible)]="editOpen" [modal]="true" [header]="'patient.editTitle' | t" [style]="{ width: 'min(900px, 96vw)' }" [draggable]="false">
+  @if (editOpen()) { <app-patient-form [patient]="pt" (saved)="edited()" /> }
+</p-dialog>
+}
+@else { <div class="page"><p-skeleton height="120px" styleClass="mb" /><p-skeleton height="320px" /></div> }
+
+<p-dialog [(visible)]="purposeOpen" [modal]="true" [header]="'patient.openRecord' | t" [style]="{ width: 'min(460px, 94vw)' }">
+  <div class="stack"><p class="muted small">{{ 'patient.recordPurposeHelp' | t }}</p>
+    <div class="field"><label>{{ 'patient.recordPurpose' | t }}</label><p-select [options]="options().purposes" [(ngModel)]="purpose" optionLabel="label" optionValue="value" [editable]="true" appendTo="body" /></div>
+    <p-button [label]="'common.open' | t" icon="pi pi-folder-open" (onClick)="openRecord()" [disabled]="!purpose" /></div>
+</p-dialog>
+
+<p-dialog [(visible)]="vitalsOpen" [modal]="true" [header]="'patient.addVitals' | t" [style]="{ width: 'min(640px, 96vw)' }">
+  <div class="form-grid">
+    <div class="field"><label>{{ 'vitals.systolic' | t }} (mmHg)</label><p-inputnumber [(ngModel)]="v.systolicBp" [min]="50" [max]="260" /></div>
+    <div class="field"><label>{{ 'vitals.diastolic' | t }} (mmHg)</label><p-inputnumber [(ngModel)]="v.diastolicBp" [min]="30" [max]="160" /></div>
+    <div class="field"><label>{{ 'vitals.heartRate' | t }} (/min)</label><p-inputnumber [(ngModel)]="v.heartRate" [min]="20" [max]="250" /></div>
+    <div class="field"><label>{{ 'vitals.temperature' | t }} (°C)</label><p-inputnumber [(ngModel)]="v.temperatureC" [minFractionDigits]="1" [maxFractionDigits]="1" [min]="30" [max]="45" /></div>
+    <div class="field"><label>{{ 'vitals.spo2' | t }} (%)</label><p-inputnumber [(ngModel)]="v.spo2" [min]="50" [max]="100" /></div>
+    <div class="field"><label>{{ 'vitals.respRate' | t }} (/min)</label><p-inputnumber [(ngModel)]="v.respRate" [min]="5" [max]="80" /></div>
+    <div class="field"><label>{{ 'vitals.weight' | t }} (kg)</label><p-inputnumber [(ngModel)]="v.weightKg" [minFractionDigits]="0" [maxFractionDigits]="1" [min]="0.5" [max]="300" /></div>
+    <div class="field"><label>{{ 'vitals.height' | t }} (cm)</label><p-inputnumber [(ngModel)]="v.heightCm" [min]="30" [max]="230" /></div>
+    <div class="field"><label>{{ 'vitals.glycemia' | t }} (g/L)</label><p-inputnumber [(ngModel)]="v.glycemiaGL" [minFractionDigits]="0" [maxFractionDigits]="2" [min]="0.2" [max]="6" /></div>
+    <div class="field"><label>{{ 'vitals.pain' | t }}</label><p-inputnumber [(ngModel)]="v.painScore" [min]="0" [max]="10" [showButtons]="true" /></div>
+    <div class="field full"><label>{{ 'common.notes' | t }}</label><textarea pTextarea [(ngModel)]="v.notes" rows="2"></textarea></div>
+  </div>
+  <ng-template #footer><p-button [label]="'common.cancel' | t" [text]="true" severity="secondary" (onClick)="vitalsOpen.set(false)" /><p-button [label]="'common.save' | t" icon="pi pi-check" [loading]="busy()" (onClick)="saveVitals()" /></ng-template>
+</p-dialog>
+
+<p-dialog [(visible)]="allergyOpen" [modal]="true" [header]="'patient.addAllergy' | t" [style]="{ width: 'min(520px, 94vw)' }">
+  <div class="form-grid">
+    <div class="field"><label>{{ 'patient.allergenType' | t }}</label><p-select [options]="options().allergen" [(ngModel)]="al.allergenType" optionLabel="label" optionValue="value" appendTo="body" /></div>
+    <div class="field"><label>{{ 'patient.severity' | t }}</label><p-select [options]="options().severity" [(ngModel)]="al.severity" optionLabel="label" optionValue="value" appendTo="body" /></div>
+    <div class="field full"><label>{{ 'patient.allergen' | t }} <span class="req">*</span></label><input pInputText [(ngModel)]="al.substance" placeholder="amoxicilline, arachide…" /></div>
+    <div class="field full"><label>{{ 'patient.reaction' | t }}</label><input pInputText [(ngModel)]="al.reaction" /></div>
+  </div>
+  <ng-template #footer><p-button [label]="'common.cancel' | t" [text]="true" severity="secondary" (onClick)="allergyOpen.set(false)" /><p-button [label]="'common.save' | t" icon="pi pi-check" [loading]="busy()" [disabled]="!al.substance.trim()" (onClick)="saveAllergy()" /></ng-template>
+</p-dialog>
+
+<p-dialog [(visible)]="uploadOpen" [modal]="true" [header]="'docs.upload' | t" [style]="{ width: 'min(520px, 94vw)' }">
+  <div class="stack">
+    <div class="field"><label>{{ 'docs.category' | t }}</label><p-select [options]="options().doc" [(ngModel)]="upCategory" optionLabel="label" optionValue="value" appendTo="body" /></div>
+    <div class="field"><label>{{ 'docs.file' | t }}</label><input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" (change)="pick($event)" class="file" /></div>
+  </div>
+  <ng-template #footer><p-button [label]="'common.cancel' | t" [text]="true" severity="secondary" (onClick)="uploadOpen.set(false)" /><p-button [label]="'common.send' | t" icon="pi pi-upload" [loading]="busy()" [disabled]="!upFile" (onClick)="upload()" /></ng-template>
+</p-dialog>

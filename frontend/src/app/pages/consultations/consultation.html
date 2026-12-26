@@ -1,0 +1,350 @@
+@if (c(); as c) {
+<div class="page">
+  <a routerLink="/consultations" class="back"><i class="pi pi-arrow-left"></i> {{ 'consult.title' | t }}</a>
+
+  <!-- En-tête patient -->
+  <div class="card head">
+    <span class="avatar-initials lg">{{ c.patient.name.split(' ')[0][0] }}{{ c.patient.name.split(' ')[1]?.[0] ?? '' }}</span>
+    <div class="id">
+      <div class="row wrap"><h1>{{ c.patient.name }}</h1>
+        <p-tag [severity]="sev(c.status)" [value]="'consult.status.' + c.status | t" />
+        <span class="pill">{{ 'consult.types.' + c.type | t }}</span>
+        @if (c.queueTicket) { <span class="pill mono"><i class="pi pi-ticket"></i>{{ c.queueTicket.ticketNo }}</span> }
+      </div>
+      <div class="meta">
+        <span class="mono">{{ c.patient.patientNo }}</span>
+        <span>{{ c.patient.age }} {{ 'common.years' | t }} · {{ (c.patient.sex === 'F' ? 'common.female' : 'common.male') | t }}</span>
+        @if (c.patient.bloodGroup && blood[c.patient.bloodGroup]) { <span class="pill"><i class="pi pi-heart-fill" style="color: #c2410c"></i>{{ blood[c.patient.bloodGroup] }}</span> }
+        <span><i class="pi pi-user-edit"></i> {{ c.doctor.name }}</span>
+        <span><i class="pi pi-clock"></i> {{ c.startedAt | d: true }}</span>
+      </div>
+    </div>
+    <div class="acts">
+      @if (auth.can('patients:read')) { <p-button [label]="'consult.openPatient' | t" icon="pi pi-folder-open" severity="secondary" [outlined]="true" [routerLink]="['/patients', c.patient.id]" /> }
+      @if (editable()) {
+        @if (auth.can('hospital:request')) { <p-button [label]="'hosp.request' | t" icon="pi pi-building" severity="secondary" [outlined]="true" (onClick)="hospOpen.set(true)" /> }
+        <p-button icon="pi pi-times" severity="secondary" [text]="true" [pTooltip]="'consult.cancel' | t" tooltipPosition="bottom" (onClick)="cancelOpen.set(true)" />
+        <p-button [label]="'common.save' | t" icon="pi pi-save" severity="secondary" [loading]="busy()" (onClick)="saveNotes()" [disabled]="!dirty()" />
+        @if (auth.can('consultations:close')) { <p-button [label]="'consult.close' | t" icon="pi pi-lock" (onClick)="close()" /> }
+      }
+    </div>
+  </div>
+
+  @if (c.patient.allergies.length) {
+    <div class="alert-strip danger"><i class="pi pi-exclamation-triangle"></i><b>{{ 'consult.allergyAlert' | t }} :</b>
+      @for (a of c.patient.allergies; track $index) { <span class="pill danger">{{ allergyText(a) }} · {{ 'severity.' + a.severity | t }}</span> }
+    </div>
+  }
+  @if (!editable() && c.status === 'closed') { <div class="alert-strip info"><i class="pi pi-lock"></i>{{ 'consult.readOnly' | t }}</div> }
+  @if (dirty()) { <div class="unsaved"><i class="pi pi-circle-fill"></i> {{ 'consult.unsaved' | t }} · <span class="muted">{{ 'consult.shortcuts' | t }}</span></div> }
+
+  <div class="layout">
+    <div class="main">
+      <p-tabs [value]="tab()" (valueChange)="tab.set($any($event))" scrollable>
+        <p-tablist>
+          <p-tab value="observation"><i class="pi pi-file-edit"></i> {{ 'consult.observation' | t }}</p-tab>
+          <p-tab value="diagnoses"><i class="pi pi-tags"></i> {{ 'consult.diagnoses' | t }} <span class="pill">{{ c.diagnoses.length }}</span></p-tab>
+          <p-tab value="rx"><i class="pi pi-file"></i> {{ 'consult.prescription' | t }} <span class="pill">{{ c.prescriptions.length }}</span></p-tab>
+          <p-tab value="orders"><i class="pi pi-filter"></i> {{ 'consult.orders' | t }} <span class="pill">{{ c.labRequests.length + c.imagingRequests.length }}</span></p-tab>
+          <p-tab value="cert"><i class="pi pi-verified"></i> {{ 'consult.certificates' | t }} <span class="pill">{{ c.certificates.length }}</span></p-tab>
+          @if (c.status === 'closed' || c.addenda.length) { <p-tab value="addenda"><i class="pi pi-comment"></i> {{ 'consult.addenda' | t }} <span class="pill">{{ c.addenda.length }}</span></p-tab> }
+        </p-tablist>
+        <p-tabpanels>
+
+          <!-- Observation -->
+          <p-tabpanel value="observation">
+            <div class="card">
+              <div class="form-grid">
+                <div class="field full"><label for="f-reason">{{ 'consult.reason' | t }}</label>
+                  <input id="f-reason" pInputText [(ngModel)]="notes.reason" (ngModelChange)="touch()" [readonly]="!editable()" /></div>
+                <div class="field full"><label for="f-hist">{{ 'consult.historyOfIllness' | t }}</label>
+                  <textarea id="f-hist" pTextarea [(ngModel)]="notes.historyOfIllness" (ngModelChange)="touch()" rows="3" [autoResize]="true" [readonly]="!editable()"></textarea></div>
+                <div class="field full"><label for="f-exam">{{ 'consult.clinicalExam' | t }}</label>
+                  <textarea id="f-exam" pTextarea [(ngModel)]="notes.clinicalExam" (ngModelChange)="touch()" rows="4" [autoResize]="true" [readonly]="!editable()"></textarea></div>
+                <div class="field full"><label for="f-obs">{{ 'consult.observations' | t }}</label>
+                  <textarea id="f-obs" pTextarea [(ngModel)]="notes.observations" (ngModelChange)="touch()" rows="2" [autoResize]="true" [readonly]="!editable()"></textarea></div>
+                <div class="field full"><label for="f-conc">{{ 'consult.conclusion' | t }}</label>
+                  <textarea id="f-conc" pTextarea [(ngModel)]="notes.conclusion" (ngModelChange)="touch()" rows="2" [autoResize]="true" [readonly]="!editable()"></textarea></div>
+                <div class="field"><label>{{ 'consult.followUpDate' | t }}</label>
+                  <p-datepicker [(ngModel)]="notes.followUpDate" (ngModelChange)="touch()" dateFormat="dd/mm/yy" [showIcon]="true" [minDate]="today" [disabled]="!editable()" appendTo="body" [showButtonBar]="true" /></div>
+              </div>
+            </div>
+          </p-tabpanel>
+
+          <!-- Diagnostics -->
+          <p-tabpanel value="diagnoses">
+            <div class="card">
+              @if (editable()) {
+                <div class="adder">
+                  <p-autocomplete [(ngModel)]="icd" [suggestions]="icdHits()" (completeMethod)="searchIcd($event)" optionLabel="label" [minLength]="2" [delay]="250"
+                                  [placeholder]="'consult.icdSearch' | t" [forceSelection]="true" class="grow" inputStyleClass="w-full" appendTo="body">
+                    <ng-template #item let-i><span class="mono code">{{ i.code }}</span> {{ i.label }}</ng-template>
+                  </p-autocomplete>
+                  <p-select [options]="certaintyOpts()" [(ngModel)]="certainty" optionLabel="label" optionValue="value" appendTo="body" />
+                  <label class="chk"><p-checkbox [(ngModel)]="primary" [binary]="true" inputId="dx-primary" /> <span>{{ 'consult.primary' | t }}</span></label>
+                  <p-button icon="pi pi-plus" [label]="'common.add' | t" (onClick)="addDiagnosis()" [disabled]="!icd?.code" />
+                </div>
+              }
+              @for (d of c.diagnoses; track d.id) {
+                <div class="dx">
+                  <span class="mono code">{{ d.code }}</span>
+                  <span class="grow">{{ d.label }}@if (d.detail) { <span class="muted"> · {{ d.detail }}</span> }</span>
+                  @if (d.isPrimary) { <p-tag severity="success" [value]="'consult.primary' | t" /> }
+                  <p-tag [severity]="sev(d.certainty)" [value]="'consult.certainties.' + d.certainty | t" />
+                  @if (editable()) { <p-button icon="pi pi-trash" severity="danger" [text]="true" [rounded]="true" (onClick)="removeDiagnosis(d.id)" [ariaLabel]="'common.delete' | t" /> }
+                </div>
+              } @empty { <div class="empty"><i class="pi pi-tags"></i>{{ 'consult.noDiagnosis' | t }}</div> }
+            </div>
+          </p-tabpanel>
+
+          <!-- Ordonnance -->
+          <p-tabpanel value="rx">
+            @if (editable() && auth.can('prescriptions:create')) {
+              <div class="card">
+                <div class="card-title"><h3>{{ 'rx.title' | t }}</h3>@if (checking()) { <i class="pi pi-spin pi-spinner muted"></i> }</div>
+                <p-autocomplete [(ngModel)]="drugPick" [suggestions]="drugHits()" (completeMethod)="searchDrug($event)" (onSelect)="addDrug($event.value)" optionLabel="name"
+                                [minLength]="2" [delay]="250" [placeholder]="'rx.drugSearch' | t" class="w-full" inputStyleClass="w-full" appendTo="body">
+                  <ng-template #item let-d>
+                    <div class="drug-hit"><div><b>{{ d.name }}</b> <span class="muted small">{{ d.dci }} · {{ d.form }}</span>
+                      @if (d.therapeuticClass) { <div class="small muted">{{ d.therapeuticClass }}</div> }</div>
+                      <span class="small" [class.stock-ok]="d.inStock" [class.stock-ko]="!d.inStock">{{ d.inStock ? ('rx.stock' | t: { n: d.available }) : ('rx.outOfStock' | t) }}</span></div>
+                  </ng-template>
+                </p-autocomplete>
+
+                @for (l of lines(); track l.drug.id; let i = $index) {
+                  <div class="rx-line" [class.blocked]="lineAlerts(l.drug).some(a => a.level === 'blocking')">
+                    <div class="rx-top"><b>{{ l.drug.name }}</b><span class="muted small">{{ l.drug.dci }}</span>
+                      @if (!l.drug.inStock) { <span class="pill warn">{{ 'rx.outOfStock' | t }}</span> }
+                      <span class="grow"></span><p-button icon="pi pi-times" severity="secondary" [text]="true" [rounded]="true" (onClick)="removeLine(i)" [ariaLabel]="'common.delete' | t" /></div>
+                    <div class="rx-grid">
+                      <div class="field"><label>{{ 'rx.dose' | t }}</label><input pInputText [(ngModel)]="l.dose" (ngModelChange)="lineChanged(l, 'dose')" /></div>
+                      <div class="field"><label>{{ 'rx.route' | t }}</label><p-select [options]="routeOpts()" [(ngModel)]="l.route" optionLabel="label" optionValue="value" appendTo="body" /></div>
+                      <div class="field"><label>{{ 'rx.timesPerDay' | t }}</label><p-inputnumber [(ngModel)]="l.timesPerDay" (ngModelChange)="lineChanged(l, 'times')" [min]="1" [max]="24" [showButtons]="true" buttonLayout="horizontal" decrementButtonIcon="pi pi-minus" incrementButtonIcon="pi pi-plus" /></div>
+                      <div class="field"><label>{{ 'rx.duration' | t }}</label><p-inputnumber [(ngModel)]="l.durationDays" (ngModelChange)="lineChanged(l, 'duration')" [min]="1" [max]="365" /></div>
+                      <div class="field"><label>{{ 'rx.quantity' | t }}</label><p-inputnumber [(ngModel)]="l.quantity" (ngModelChange)="lineChanged(l, 'quantity')" [min]="1" [suffix]="' ' + l.drug.unit" /></div>
+                      <div class="field wide"><label>{{ 'rx.frequency' | t }}</label><input pInputText [(ngModel)]="l.frequency" /></div>
+                      <div class="field wide"><label>{{ 'rx.instructions' | t }}</label><input pInputText [(ngModel)]="l.instructions" /></div>
+                      <div class="checks"><label class="chk"><p-checkbox [(ngModel)]="l.isSubstitutable" [binary]="true" /> {{ 'rx.substitutable' | t }}</label>
+                        <label class="chk"><p-checkbox [(ngModel)]="l.isPrn" [binary]="true" /> {{ 'rx.prn' | t }}</label></div>
+                    </div>
+                    @for (a of lineAlerts(l.drug); track $index) {
+                      <div class="rx-alert {{ a.level }}"><i class="pi" [class.pi-ban]="a.level === 'blocking'" [class.pi-exclamation-triangle]="a.level === 'warning'" [class.pi-info-circle]="a.level === 'info'"></i>
+                        <span><b>{{ 'rx.level.' + a.level | t }}</b> · {{ a.message }}@if (a.recommendation) { <span class="muted"> — {{ a.recommendation }}</span> }</span></div>
+                    }
+                  </div>
+                }
+
+                @if (lines().length) {
+                  @if (!alerts().length && !checking()) { <div class="ok-line"><i class="pi pi-shield"></i> {{ 'rx.noAlert' | t }}</div> }
+                  <div class="form-grid" style="margin-top: 12px">
+                    <div class="field"><label>{{ 'rx.validUntil' | t }}</label><p-datepicker [(ngModel)]="rxValidUntil" dateFormat="dd/mm/yy" [showIcon]="true" [minDate]="today" appendTo="body" /></div>
+                    <div class="field"><label>{{ 'rx.notes' | t }}</label><input pInputText [(ngModel)]="rxNotes" /></div>
+                  </div>
+                  <div class="row end"><p-button [label]="'rx.issue' | t" icon="pi pi-check" [loading]="busy()" (onClick)="issue()" /></div>
+                }
+              </div>
+            }
+            <div class="card">
+              <div class="card-title"><h3>{{ 'rx.previous' | t }}</h3></div>
+              @for (p of c.prescriptions; track p.id) {
+                <div class="rx-done">
+                  <div class="row wrap"><b class="mono">{{ p.prescriptionNo }}</b><p-tag [severity]="sev(p.status)" [value]="'rx.status.' + p.status | t" /><span class="muted small">{{ p.issuedAt | d: true }}</span>
+                    <span class="grow"></span><p-button icon="pi pi-print" [label]="'print.print' | t" size="small" severity="secondary" [outlined]="true" (onClick)="print('prescription', p.id)" /></div>
+                  <ul>@for (l of p.lines; track l.id) { <li><b>{{ l.drug.name }}</b> — {{ l.frequency }}@if (l.durationDays) { · {{ l.durationDays }} j } · {{ l.quantity }}@if (l.instructions) { <span class="muted"> · {{ l.instructions }}</span> }</li> }</ul>
+                </div>
+              } @empty { <div class="muted">{{ 'common.none' | t }}</div> }
+            </div>
+          </p-tabpanel>
+
+          <!-- Examens -->
+          <p-tabpanel value="orders">
+            <div class="grid cols-2">
+              <div class="card">
+                <div class="card-title"><h3><i class="pi pi-filter"></i> {{ 'orders.lab' | t }}</h3></div>
+                @if (editable() && auth.can('lab:request')) {
+                  <div class="stack">
+                    <p-multiselect [options]="labGroups()" [(ngModel)]="labCodes" [group]="true" optionGroupLabel="label" optionGroupChildren="items" optionLabel="label" optionValue="value"
+                                   [filter]="true" display="chip" [placeholder]="'orders.chooseTests' | t" class="w-full" appendTo="body" [showToggleAll]="false" />
+                    <p-selectbutton [options]="priorityOpts()" [(ngModel)]="labPriority" optionLabel="label" optionValue="value" [allowEmpty]="false" />
+                    <textarea pTextarea [(ngModel)]="labInfo" rows="2" [placeholder]="'orders.clinicalInfo' | t"></textarea>
+                    <div class="row wrap"><span class="muted small nowrap">{{ 'orders.estimated' | t }} : <b>{{ labTotal() | ar }}</b></span><span class="grow"></span>
+                      <p-button [label]="'orders.requestLab' | t" icon="pi pi-send" (onClick)="requestLab()" [disabled]="!labCodes.length" /></div>
+                  </div>
+                  <hr />
+                }
+                @for (o of c.labRequests; track o.id) {
+                  <div class="order">
+                    <div class="row wrap"><b class="mono">{{ o.requestNo }}</b><p-tag [severity]="sev(o.status)" [value]="'lab.status.' + o.status | t" />
+                      @if (o.priority !== 'routine') { <p-tag [severity]="sev(o.priority)" [value]="'orders.priorities.' + o.priority | t" /> }</div>
+                    <div class="small">@for (t of o.tests ?? []; track $index) { {{ testLabel(t) }}@if (!$last) { , } }</div>
+                    <div class="row">
+                      @if (auth.can('lab:read')) { <a [routerLink]="['/lab', o.id]" class="small">{{ 'orders.viewResults' | t }} →</a> }
+                      <span class="grow"></span>
+                      @if (o.status === 'validated' || o.status === 'partially_validated') { <p-button icon="pi pi-print" size="small" severity="secondary" [text]="true" (onClick)="print('lab-results', o.id)" [ariaLabel]="'print.print' | t" /> }
+                    </div>
+                  </div>
+                } @empty { <div class="muted">{{ 'orders.none' | t }}</div> }
+              </div>
+
+              <div class="card">
+                <div class="card-title"><h3><i class="pi pi-image"></i> {{ 'orders.imaging' | t }}</h3></div>
+                @if (editable() && auth.can('imaging:request')) {
+                  <div class="stack">
+                    <p-select [options]="examGroups()" [(ngModel)]="examCode" [group]="true" optionGroupLabel="label" optionGroupChildren="items" optionLabel="label" optionValue="value"
+                              [filter]="true" [placeholder]="'orders.chooseExam' | t" class="w-full" appendTo="body" [showClear]="true" />
+                    @if (examInfo(); as e) { <div class="small muted">{{ e.bodyPart }} · {{ e.durationMinutes }} {{ 'common.minutes' | t }} · {{ e.price | ar }}@if (e.preparation) { · {{ 'imaging.preparation' | t }} : {{ e.preparation }} }</div> }
+                    <p-selectbutton [options]="priorityOpts()" [(ngModel)]="imgPriority" optionLabel="label" optionValue="value" [allowEmpty]="false" />
+                    <textarea pTextarea [(ngModel)]="imgInfo" rows="2" [placeholder]="'orders.clinicalInfo' | t"></textarea>
+                    <div class="row end"><p-button [label]="'orders.requestImaging' | t" icon="pi pi-send" (onClick)="requestImaging()" [disabled]="!examCode" /></div>
+                  </div>
+                  <hr />
+                }
+                @for (o of c.imagingRequests; track o.id) {
+                  <div class="order">
+                    <div class="row wrap"><b class="mono">{{ o.requestNo }}</b><p-tag [severity]="sev(o.status)" [value]="'imaging.status.' + o.status | t" />
+                      @if (o.priority !== 'routine') { <p-tag [severity]="sev(o.priority)" [value]="'orders.priorities.' + o.priority | t" /> }</div>
+                    <div class="small">{{ examLabel(o) }}</div>
+                    @if (o.report?.conclusion) { <div class="small"><b>{{ 'imaging.conclusion' | t }} :</b> {{ o.report?.conclusion }}</div> }
+                    <div class="row">
+                      @if (auth.can('imaging:read')) { <a [routerLink]="['/imaging', o.id]" class="small">{{ 'common.details' | t }} →</a> }
+                      <span class="grow"></span>
+                      @if (o.status === 'reported') { <p-button icon="pi pi-print" size="small" severity="secondary" [text]="true" (onClick)="print('imaging-report', o.id)" [ariaLabel]="'print.print' | t" /> }
+                    </div>
+                  </div>
+                } @empty { <div class="muted">{{ 'orders.none' | t }}</div> }
+              </div>
+            </div>
+          </p-tabpanel>
+
+          <!-- Certificats -->
+          <p-tabpanel value="cert">
+            @if (editable() && auth.can('certificates:create')) {
+              <div class="card">
+                <div class="card-title"><h3>{{ 'cert.new' | t }}</h3></div>
+                <div class="form-grid">
+                  <div class="field"><label>{{ 'cert.type' | t }}</label><p-select [options]="certOpts()" [(ngModel)]="cert.certificateType" optionLabel="label" optionValue="value" appendTo="body" /></div>
+                  <div class="field"><label>{{ 'cert.validFrom' | t }}</label><p-datepicker [(ngModel)]="cert.validFrom" dateFormat="dd/mm/yy" [showIcon]="true" appendTo="body" /></div>
+                  @if (cert.certificateType === 'sick_leave') { <div class="field"><label>{{ 'cert.restDays' | t }}</label><p-inputnumber [(ngModel)]="cert.restDays" [min]="1" [max]="365" [showButtons]="true" /></div> }
+                  <div class="field full"><label>{{ 'cert.content' | t }}</label><textarea pTextarea [(ngModel)]="cert.content" rows="4" [autoResize]="true"></textarea></div>
+                </div>
+                <div class="row end"><p-button [label]="'cert.create' | t" icon="pi pi-verified" (onClick)="createCert()" [disabled]="cert.certificateType === 'sick_leave' && !cert.restDays" /></div>
+              </div>
+            }
+            <div class="card">
+              @for (ct of c.certificates; track ct.id) {
+                <div class="line">
+                  <i class="pi pi-verified" style="color: var(--brand)"></i>
+                  <b>{{ 'cert.types.' + (ct.certificateType ?? ct.type) | t }}</b>
+                  @if (ct.certificateNo) { <span class="mono small">{{ ct.certificateNo }}</span> }
+                  @if (ct.restDays) { <span class="pill">{{ ct.restDays }} j</span> }
+                  <span class="muted small">{{ (ct.issuedAt ?? ct.createdAt ?? ct.validFrom) | d }}</span>
+                  <span class="grow"></span>
+                  <p-button icon="pi pi-print" [label]="'print.print' | t" size="small" severity="secondary" [outlined]="true" (onClick)="print('certificate', ct.id)" />
+                </div>
+              } @empty { <div class="empty"><i class="pi pi-verified"></i>{{ 'cert.none' | t }}</div> }
+            </div>
+          </p-tabpanel>
+
+          <!-- Compléments -->
+          <p-tabpanel value="addenda">
+            <div class="card">
+              @for (a of c.addenda; track a.id) {
+                <div class="addendum"><div class="small muted">{{ a.createdAt | d: true }}@if (a.author) { · {{ a.author }} }</div><div class="pre">{{ a.content }}</div></div>
+              }
+              @if (c.status === 'closed' && auth.can('consultations:create')) {
+                <div class="stack" style="margin-top: 12px">
+                  <label for="f-add">{{ 'consult.addendum' | t }}</label>
+                  <textarea id="f-add" pTextarea [(ngModel)]="addendum" rows="3" [autoResize]="true"></textarea>
+                  <div class="row end"><p-button [label]="'consult.addAddendum' | t" icon="pi pi-plus" (onClick)="addAddendum()" [disabled]="addendum.trim().length < 3" /></div>
+                </div>
+              }
+            </div>
+          </p-tabpanel>
+        </p-tabpanels>
+      </p-tabs>
+    </div>
+
+    <!-- Colonne latérale -->
+    <aside class="side">
+      <div class="card">
+        <div class="card-title"><h3><i class="pi pi-wave-pulse"></i> {{ 'consult.latestVitals' | t }}</h3>
+          @if (editable() && auth.can('vitals:write')) { <p-button icon="pi pi-plus" size="small" [text]="true" [rounded]="true" (onClick)="vitalsOpen.set(true)" [ariaLabel]="'patient.addVitals' | t" /> }</div>
+        @if (latest(); as v) {
+          <div class="vitals">
+            <div><span>{{ 'vitals.bp' | t }}</span><b [class.flag]="(v.systolicBp ?? 0) >= 140 || (v.diastolicBp ?? 0) >= 90">{{ v.systolicBp ?? '—' }}/{{ v.diastolicBp ?? '—' }}</b><small>mmHg</small></div>
+            <div><span>{{ 'vitals.heartRate' | t }}</span><b>{{ v.heartRate ?? '—' }}</b><small>/min</small></div>
+            <div><span>{{ 'vitals.temperature' | t }}</span><b [class.flag]="(v.temperatureC ?? 0) >= 38">{{ v.temperatureC ?? '—' }}</b><small>°C</small></div>
+            <div><span>{{ 'vitals.spo2' | t }}</span><b [class.flag]="v.spo2 !== null && v.spo2 < 94">{{ v.spo2 ?? '—' }}</b><small>%</small></div>
+            <div><span>{{ 'vitals.weight' | t }}</span><b>{{ v.weightKg ?? '—' }}</b><small>kg</small></div>
+            <div><span>{{ 'vitals.bmi' | t }}</span><b>{{ v.bmi ?? '—' }}</b><small></small></div>
+            @if (v.glycemiaGL !== null) { <div><span>{{ 'vitals.glycemia' | t }}</span><b>{{ v.glycemiaGL }}</b><small>g/L</small></div> }
+            @if (v.painScore !== null) { <div><span>{{ 'vitals.pain' | t }}</span><b>{{ v.painScore }}</b><small>/10</small></div> }
+          </div>
+          <div class="small muted">{{ v.measuredAt | d: true }}</div>
+        } @else { <div class="muted">{{ 'consult.noVitals' | t }}</div> }
+      </div>
+
+      <div class="card">
+        <div class="card-title"><h3><i class="pi pi-list"></i> {{ 'patient.summary' | t }}</h3></div>
+        <div class="sum">
+          <button type="button" (click)="tab.set('diagnoses')"><i class="pi pi-tags"></i>{{ 'consult.diagnoses' | t }}<b>{{ c.diagnoses.length }}</b></button>
+          @for (d of c.diagnoses; track d.id) { <div class="sum-sub"><span class="mono">{{ d.code }}</span> {{ d.label }}</div> }
+          <button type="button" (click)="tab.set('rx')"><i class="pi pi-file"></i>{{ 'consult.prescription' | t }}<b>{{ c.prescriptions.length }}</b></button>
+          <button type="button" (click)="tab.set('orders')"><i class="pi pi-filter"></i>{{ 'orders.lab' | t }}<b>{{ c.labRequests.length }}</b></button>
+          <button type="button" (click)="tab.set('orders')"><i class="pi pi-image"></i>{{ 'orders.imaging' | t }}<b>{{ c.imagingRequests.length }}</b></button>
+          <button type="button" (click)="tab.set('cert')"><i class="pi pi-verified"></i>{{ 'consult.certificates' | t }}<b>{{ c.certificates.length }}</b></button>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- Constantes -->
+<p-dialog [(visible)]="vitalsOpen" [modal]="true" [header]="'patient.addVitals' | t" [style]="{ width: 'min(640px, 96vw)' }">
+  <div class="form-grid">
+    <div class="field"><label>{{ 'vitals.systolic' | t }} (mmHg)</label><p-inputnumber [(ngModel)]="v['systolicBp']" [min]="50" [max]="260" /></div>
+    <div class="field"><label>{{ 'vitals.diastolic' | t }} (mmHg)</label><p-inputnumber [(ngModel)]="v['diastolicBp']" [min]="30" [max]="160" /></div>
+    <div class="field"><label>{{ 'vitals.heartRate' | t }} (/min)</label><p-inputnumber [(ngModel)]="v['heartRate']" [min]="20" [max]="250" /></div>
+    <div class="field"><label>{{ 'vitals.temperature' | t }} (°C)</label><p-inputnumber [(ngModel)]="v['temperatureC']" [minFractionDigits]="1" [maxFractionDigits]="1" [min]="30" [max]="45" /></div>
+    <div class="field"><label>{{ 'vitals.spo2' | t }} (%)</label><p-inputnumber [(ngModel)]="v['spo2']" [min]="50" [max]="100" /></div>
+    <div class="field"><label>{{ 'vitals.respRate' | t }} (/min)</label><p-inputnumber [(ngModel)]="v['respRate']" [min]="5" [max]="80" /></div>
+    <div class="field"><label>{{ 'vitals.weight' | t }} (kg)</label><p-inputnumber [(ngModel)]="v['weightKg']" [maxFractionDigits]="1" [min]="0.5" [max]="300" /></div>
+    <div class="field"><label>{{ 'vitals.height' | t }} (cm)</label><p-inputnumber [(ngModel)]="v['heightCm']" [min]="30" [max]="230" /></div>
+    <div class="field"><label>{{ 'vitals.glycemia' | t }} (g/L)</label><p-inputnumber [(ngModel)]="v['glycemiaGL']" [maxFractionDigits]="2" [min]="0.2" [max]="6" /></div>
+    <div class="field"><label>{{ 'vitals.pain' | t }}</label><p-inputnumber [(ngModel)]="v['painScore']" [min]="0" [max]="10" [showButtons]="true" /></div>
+  </div>
+  <ng-template #footer><p-button [label]="'common.cancel' | t" [text]="true" severity="secondary" (onClick)="vitalsOpen.set(false)" /><p-button [label]="'common.save' | t" icon="pi pi-check" [loading]="busy()" (onClick)="saveVitals()" /></ng-template>
+</p-dialog>
+
+<!-- Alerte bloquante : justification -->
+<p-dialog [(visible)]="overrideOpen" [modal]="true" [header]="'rx.alerts' | t" [style]="{ width: 'min(620px, 96vw)' }">
+  <p class="muted">{{ 'rx.overrideHelp' | t }}</p>
+  @for (a of alerts(); track $index) {
+    <div class="rx-alert {{ a.level }}"><i class="pi" [class.pi-ban]="a.level === 'blocking'" [class.pi-exclamation-triangle]="a.level !== 'blocking'"></i>
+      <span><b>{{ 'rx.level.' + a.level | t }}</b> · {{ a.message }}@if (a.recommendation) { <span class="muted"> — {{ a.recommendation }}</span> }</span></div>
+  }
+  <div class="field" style="margin-top: 14px"><label for="f-ovr">{{ 'rx.override' | t }}</label><textarea id="f-ovr" pTextarea [(ngModel)]="overrideReason" rows="3"></textarea></div>
+  <ng-template #footer>
+    <p-button [label]="'common.edit' | t" [text]="true" severity="secondary" (onClick)="overrideOpen.set(false)" />
+    <p-button [label]="'rx.prescribeAnyway' | t" severity="danger" icon="pi pi-exclamation-triangle" [disabled]="overrideReason.trim().length < 10" [loading]="busy()" (onClick)="issue(true)" />
+  </ng-template>
+</p-dialog>
+
+<!-- Hospitalisation -->
+<p-dialog [(visible)]="hospOpen" [modal]="true" [header]="'hosp.requestTitle' | t" [style]="{ width: 'min(520px, 96vw)' }">
+  <div class="stack">
+    <div class="field"><label>{{ 'hosp.admissionType' | t }}</label><p-selectbutton [options]="admOpts()" [(ngModel)]="hosp.admissionType" optionLabel="label" optionValue="value" [allowEmpty]="false" /></div>
+    <div class="field"><label for="f-hr">{{ 'common.reason' | t }}</label><textarea id="f-hr" pTextarea [(ngModel)]="hosp.reason" rows="3"></textarea></div>
+  </div>
+  <ng-template #footer><p-button [label]="'common.cancel' | t" [text]="true" severity="secondary" (onClick)="hospOpen.set(false)" />
+    <p-button [label]="'hosp.request' | t" icon="pi pi-building" [disabled]="hosp.reason.trim().length < 3" (onClick)="requestStay()" /></ng-template>
+</p-dialog>
+
+<!-- Annulation -->
+<p-dialog [(visible)]="cancelOpen" [modal]="true" [header]="'consult.cancel' | t" [style]="{ width: 'min(480px, 96vw)' }">
+  <div class="field"><label for="f-cr">{{ 'consult.cancelReason' | t }}</label><textarea id="f-cr" pTextarea [(ngModel)]="cancelReason" rows="3"></textarea></div>
+  <ng-template #footer><p-button [label]="'common.close' | t" [text]="true" severity="secondary" (onClick)="cancelOpen.set(false)" /><p-button [label]="'common.confirm' | t" severity="danger" [disabled]="cancelReason.trim().length < 3" (onClick)="doCancel()" /></ng-template>
+</p-dialog>
+} @else {
+  <div class="page"><p-skeleton height="110px" styleClass="mb-3" /><p-skeleton height="420px" /></div>
+}

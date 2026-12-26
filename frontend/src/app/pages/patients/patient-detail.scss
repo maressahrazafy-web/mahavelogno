@@ -1,0 +1,18 @@
+.hero { display: flex; gap: 18px; align-items: center; margin: 10px 0 18px; flex-wrap: wrap; }
+.hero .id { flex: 1; min-width: 260px; }
+.hero h1 { font-size: 1.5rem; }
+.hero .fn { font-weight: 500; color: var(--ink); }
+.meta { display: flex; gap: 14px; flex-wrap: wrap; color: var(--ink-soft); margin-top: 6px; align-items: center; }
+.acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.line { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px dashed var(--line); flex-wrap: wrap; }
+.line:last-child { border-bottom: 0; }
+.flag { color: var(--danger); font-weight: 700; }
+.rx { padding: 8px 0; border-bottom: 1px solid var(--line); } .rx:last-child { border: 0; }
+.timeline { display: flex; flex-direction: column; }
+.tl { display: flex; gap: 14px; padding: 10px 0 14px; position: relative; }
+.tl::before { content: ''; position: absolute; left: 5px; top: 22px; bottom: -2px; width: 2px; background: var(--line); }
+.tl:last-child::before { display: none; }
+.tl-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--brand); margin-top: 5px; flex: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 15%, white); }
+:host ::ng-deep .p-tabpanels { padding: 18px 0 0; background: transparent; }
+:host ::ng-deep .p-tablist-tab-list { background: transparent; }
+.file { font: inherit; padding: 10px; border: 1px dashed var(--line); border-radius: 10px; background: var(--bg); }

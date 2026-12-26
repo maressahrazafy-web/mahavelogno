@@ -1,0 +1,105 @@
+<div class="shell" [class.min]="collapsed()" [class.mobile-open]="mobileOpen()">
+  <aside class="side">
+    <div class="brand">
+      <span class="logo"><img src="logo-mark.png" alt="" /></span>
+      <span class="brand-txt"><small class="kicker">Centre Médical</small><b>{{ 'app.short' | t }}</b></span>
+    </div>
+    <nav>
+      @for (g of nav(); track g.key) {
+        @if (g.key) { <div class="grp">{{ g.key | t }}</div> }
+        @for (i of g.items; track i.key + (i.route ?? '')) {
+          @if (i.soon) {
+            <span class="item soon" [pTooltip]="collapsed() ? (i.key | t) + ' — ' + ('nav.soon' | t) : ''" tooltipPosition="right">
+              <i [class]="i.icon"></i><span class="lbl">{{ i.key | t }}</span><span class="tag">{{ 'nav.soon' | t }}</span>
+            </span>
+          } @else {
+            <a class="item" [routerLink]="i.route" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: !!i.exact }" (click)="mobileOpen.set(false)"
+               [pTooltip]="collapsed() ? (i.key | t) : ''" tooltipPosition="right">
+              <i [class]="i.icon"></i><span class="lbl">{{ i.key | t }}</span>
+            </a>
+          }
+        }
+      }
+    </nav>
+    <button class="collapse" (click)="toggleNav()" [attr.aria-label]="(collapsed() ? 'shell.expand' : 'shell.collapse') | t">
+      <i class="pi" [class.pi-angle-double-left]="!collapsed()" [class.pi-angle-double-right]="collapsed()"></i>
+    </button>
+  </aside>
+  <div class="scrim" (click)="mobileOpen.set(false)"></div>
+
+  <div class="main">
+    <header class="top">
+      <button class="icon-btn burger" (click)="mobileOpen.set(true)" aria-label="Menu"><i class="pi pi-bars"></i></button>
+      <button class="search" (click)="searchOpen.set(true)">
+        <i class="pi pi-search"></i><span>{{ 'shell.searchPlaceholder' | t }}</span><kbd>{{ 'shell.searchHint' | t }}</kbd>
+      </button>
+      @if (current.value(); as cp) {
+        <a class="cur-pt" [routerLink]="['/patients', cp.id]" [title]="'shell.currentPatient' | t">
+          <i class="pi pi-user"></i><span><small>{{ 'shell.currentPatient' | t }}</small><b>{{ cp.name }}</b></span>
+          <button class="x" (click)="$event.preventDefault(); $event.stopPropagation(); current.set(null)" [attr.aria-label]="'common.close' | t"><i class="pi pi-times"></i></button>
+        </a>
+      }
+      <div class="spacer"></div>
+      <div class="lang" role="group" [attr.aria-label]="'common.language' | t">
+        <button [class.on]="i18n.lang() === 'fr'" (click)="i18n.set('fr')">FR</button>
+        <button [class.on]="i18n.lang() === 'mg'" (click)="i18n.set('mg')">MG</button>
+      </div>
+      <button class="icon-btn" (click)="msgPop.toggle($event)" [attr.aria-label]="'shell.notifications' | t">
+        <i class="pi pi-bell"></i>
+        @if (unread()) { <span class="badge">{{ unread() > 9 ? '9+' : unread() }}</span> }
+      </button>
+      <button class="user" (click)="umenu.toggle($event)">
+        <span class="avatar-initials sm">{{ initials() }}</span>
+        <span class="who"><b>{{ auth.displayName() }}</b><small>{{ roleLabels() }}</small></span>
+        <i class="pi pi-angle-down"></i>
+      </button>
+      <p-menu #umenu [model]="userMenu()" [popup]="true" appendTo="body" />
+    </header>
+
+    @if (!online() || !outbox.reachable()) { <div class="offline"><i class="pi pi-wifi"></i> {{ 'shell.offline' | t }}</div> }
+    @if (outbox.items().length) {
+      <div class="outbox" [class.err]="outbox.failed().length">
+        <i class="pi" [class.pi-cloud-upload]="!outbox.syncing()" [class.pi-spin]="outbox.syncing()" [class.pi-spinner]="outbox.syncing()"></i>
+        @if (outbox.pending()) { <span>{{ 'offline.pending' | t: { n: outbox.pending() } }}</span> }
+        @if (outbox.failed().length) { <span class="flag">{{ 'offline.failedItems' | t: { n: outbox.failed().length } }}</span> }
+        <span class="spacer"></span>
+        <button class="lnk" (click)="outboxOpen.set(true)">{{ 'offline.review' | t }}</button>
+        @if (outbox.pending() && online() && outbox.reachable()) { <button class="lnk" (click)="syncNow()" [disabled]="outbox.syncing()">{{ 'offline.sync' | t }}</button> }
+      </div>
+    }
+    @if (updateReady()) { <div class="outbox upd"><i class="pi pi-sparkles"></i><span>{{ 'offline.update' | t }}</span><span class="spacer"></span><button class="lnk" (click)="reload()">{{ 'offline.reload' | t }}</button></div> }
+
+    <main class="content"><router-outlet /></main>
+  </div>
+</div>
+
+<p-popover #msgPop appendTo="body" styleClass="msg-pop">
+  <div class="msgs">
+    <div class="msgs-head"><b>{{ 'shell.notifications' | t }}</b></div>
+    @for (m of messages(); track m.id) {
+      <button class="msg" [class.unread]="!m.read" [class.crit]="m.isCritical" (click)="read(m)">
+        <span class="dot"></span>
+        <span class="mtxt"><b>{{ m.subject }}</b><small>{{ m.body }}</small><em>{{ m.createdAt | d: true }}</em></span>
+      </button>
+    } @empty {
+      <div class="empty small"><i class="pi pi-inbox"></i>{{ 'shell.noNotification' | t }}</div>
+    }
+  </div>
+</p-popover>
+
+<app-search-dialog [(visible)]="searchOpen" />
+
+<p-dialog [visible]="outboxOpen()" (visibleChange)="outboxOpen.set($event)" [modal]="true" [header]="'offline.title' | t" [style]="{ width: 'min(620px, 96vw)' }">
+  @for (i of outbox.items(); track i.id) {
+    <div class="obx-row">
+      <i class="pi" [class.pi-clock]="!i.error" [class.pi-exclamation-triangle]="!!i.error"></i>
+      <div class="obx-main"><b>{{ kindLabel(i.kind) }}</b> <span class="obx-sub">{{ 'offline.when' | t }} {{ i.createdAt | d: true }}</span>
+        @if (i.error) { <div class="obx-err">{{ i.error }}</div> }</div>
+      @if (i.error) { <p-button size="small" icon="pi pi-trash" severity="danger" [text]="true" [ariaLabel]="'offline.discard' | t" (onClick)="outbox.remove(i.id)" /> }
+    </div>
+  } @empty { <div class="obx-sub">{{ 'common.none' | t }}</div> }
+  <ng-template #footer>
+    <p-button [label]="'common.close' | t" [text]="true" severity="secondary" (onClick)="outboxOpen.set(false)" />
+    @if (outbox.pending()) { <p-button [label]="'offline.sync' | t" icon="pi pi-cloud-upload" [loading]="outbox.syncing()" [disabled]="!online()" (onClick)="syncNow()" /> }
+  </ng-template>
+</p-dialog>

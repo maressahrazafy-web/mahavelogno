@@ -1,0 +1,194 @@
+<div class="page">
+  <div class="page-head"><div><h1>{{ 'adm.title' | t }}</h1></div></div>
+
+  <p-tabs [value]="tab" (valueChange)="setTab($any($event))" scrollable>
+    <p-tablist>
+      @if (auth.can('admin:users')) { <p-tab value="users"><i class="pi pi-users"></i> {{ 'adm.users' | t }}</p-tab> }
+      @if (auth.can('admin:roles')) { <p-tab value="roles"><i class="pi pi-key"></i> {{ 'adm.roles' | t }}</p-tab> }
+      @if (auth.can('admin:settings')) {
+        <p-tab value="settings"><i class="pi pi-sliders-h"></i> {{ 'adm.settings' | t }}</p-tab>
+        <p-tab value="catalogs"><i class="pi pi-book"></i> {{ 'adm.catalogs' | t }}</p-tab>
+        <p-tab value="rooms"><i class="pi pi-building"></i> {{ 'adm.rooms' | t }}</p-tab>
+      }
+    </p-tablist>
+    <p-tabpanels>
+      <!-- Utilisateurs -->
+      <p-tabpanel value="users">
+        <div class="filters">
+          <p-iconfield class="grow"><p-inputicon styleClass="pi pi-search" /><input pInputText class="w-full" [(ngModel)]="q" (ngModelChange)="soon()" [placeholder]="'adm.searchUser' | t" /></p-iconfield>
+          <p-select [options]="roleOpts()" [(ngModel)]="roleFilter" optionLabel="label" optionValue="value" [showClear]="true" [placeholder]="'adm.role' | t" (onChange)="refreshUsers()" />
+          <p-select [options]="statusOpts()" [(ngModel)]="statusFilter" optionLabel="label" optionValue="value" [showClear]="true" [placeholder]="'common.status' | t" (onChange)="refreshUsers()" />
+          <p-button [label]="'adm.newUser' | t" icon="pi pi-user-plus" (onClick)="openNew()" />
+        </div>
+        <div class="card flush">
+          <p-table [value]="users()" [lazy]="true" (onLazyLoad)="loadUsers($event)" [paginator]="true" [rows]="20" [totalRecords]="uTotal()" [first]="uFirst()" [loading]="uLoading()" [rowHover]="true" dataKey="id">
+            <ng-template #header><tr><th>{{ 'adm.users' | t }}</th><th>{{ 'adm.role' | t }}</th><th>{{ 'adm.staffType' | t }}</th><th>{{ 'adm.lastLogin' | t }}</th><th>{{ 'common.status' | t }}</th></tr></ng-template>
+            <ng-template #body let-u>
+              <tr class="clickable" (click)="openUser(u)">
+                <td><b>{{ u.staff?.name ?? u.email }}</b><div class="small muted">{{ u.email }}</div></td>
+                <td><div class="chips">@for (r of u.roles; track r.code) { <span class="pill">{{ 'roles.' + r.code | t }}</span> }</div></td>
+                <td class="small">@if (u.staff) { {{ 'adm.staffTypes.' + u.staff.staffType | t }}@if (u.staff.department) { <span class="muted"> · {{ u.staff.department }}</span> } }</td>
+                <td class="small">{{ u.lastLoginAt ? (u.lastLoginAt | d: true) : ('adm.never' | t) }}</td>
+                <td><div class="row wrap"><p-tag [severity]="u.status === 'active' ? 'success' : u.status === 'locked' ? 'warn' : 'secondary'" [value]="'adm.userStatus.' + u.status | t" />
+                  @if (u.mfaEnabled) { <i class="pi pi-shield ok-i" [title]="'adm.mfa' | t"></i> }</div></td>
+              </tr>
+            </ng-template>
+            <ng-template #emptymessage><tr><td colspan="5"><div class="empty">{{ 'common.noResult' | t }}</div></td></tr></ng-template>
+          </p-table>
+        </div>
+      </p-tabpanel>
+
+      <!-- Rôles -->
+      <p-tabpanel value="roles">
+        <div class="filters"><span class="grow"></span><p-button [label]="'adm.newRole' | t" icon="pi pi-plus" (onClick)="roleNewOpen.set(true)" /></div>
+        <div class="roles">
+          @for (r of roles(); track r.code) {
+            <button type="button" class="card role" (click)="openRole(r)">
+              <div class="row"><span class="icon-bubble"><i class="pi pi-key"></i></span><div class="grow"><b>{{ r.name }}</b><div class="tiny muted mono">{{ r.code }}</div></div>
+                @if (r.isSystem) { <span class="pill">{{ 'adm.system' | t }}</span> }</div>
+              @if (r.description) { <div class="small muted">{{ r.description }}</div> }
+              <div class="small"><b>{{ r.permissions.length }}</b> {{ 'adm.permissions' | t | lowercase }} · {{ r.activeUsers }} {{ 'adm.activeUsers' | t }}
+                @if (r.requiresMfa) { · <i class="pi pi-shield ok-i"></i> }</div>
+            </button>
+          }
+        </div>
+      </p-tabpanel>
+
+      <!-- Paramètres -->
+      <p-tabpanel value="settings">
+        @for (g of settingGroups(); track g.module) {
+          <div class="card setgroup">
+            <div class="card-title"><h3>{{ g.module }}</h3></div>
+            @for (s of g.items; track s.key) {
+              <div class="set">
+                <div class="grow"><div class="slabel">{{ s.label }}</div><div class="tiny muted mono">{{ s.key }}@if (s.updatedBy) { · {{ s.updatedBy }} · {{ s.updatedAt | d: true }} }</div></div>
+                <div class="sval">
+                  @switch (s.kind) {
+                    @case ('boolean') { <p-toggleswitch [(ngModel)]="drafts[s.key]" /> }
+                    @case ('integer') { <p-inputnumber locale="fr-FR" [(ngModel)]="drafts[s.key]" inputStyleClass="n" /> }
+                    @default {
+                      @if (isArr(drafts[s.key])) { <input pInputText class="arr" [ngModel]="arrText(s.key)" (ngModelChange)="setArr(s.key, $event)" /> }
+                      @else if (isObj(drafts[s.key])) {
+                        <div class="obj">@for (e of entries(drafts[s.key]); track e[0]) {
+                          <label class="sub"><span class="tiny muted">{{ fieldLabel(e[0]) }}</span>
+                            @if (isArr(e[1])) { <input pInputText class="s wide" [ngModel]="join(e[1])" (ngModelChange)="setNested(s.key, e[0], $event)" /> }
+                            @else {
+                            @switch (typeOf(e[1])) {
+                              @case ('boolean') { <p-toggleswitch [(ngModel)]="$any(drafts[s.key])[e[0]]" /> }
+                              @case ('number') { <p-inputnumber locale="fr-FR" [(ngModel)]="$any(drafts[s.key])[e[0]]" inputStyleClass="n" /> }
+                              @default { <input pInputText class="s" [(ngModel)]="$any(drafts[s.key])[e[0]]" /> }
+                            } }</label>
+                        }</div>
+                      }
+                    }
+                  }
+                  <p-button icon="pi pi-check" size="small" [rounded]="true" [disabled]="!changed(s)" (onClick)="saveSetting(s)" [ariaLabel]="'common.save' | t" />
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </p-tabpanel>
+
+      <p-tabpanel value="catalogs"><app-catalogs mode="catalogs" /></p-tabpanel>
+      <p-tabpanel value="rooms"><app-catalogs mode="rooms" /></p-tabpanel>
+    </p-tabpanels>
+  </p-tabs>
+</div>
+
+<!-- Fiche utilisateur -->
+<p-dialog [visible]="!!user()" (visibleChange)="!$event && user.set(null)" [modal]="true" [header]="user()?.staff?.name ?? user()?.email ?? ''" [style]="{ width: 'min(760px, 96vw)' }">
+  @if (user(); as u) {
+    <div class="grid cols-2">
+      <dl class="dl one">
+        <dt>{{ 'adm.email' | t }}</dt><dd>{{ u.email }}</dd>
+        <dt>{{ 'adm.phone' | t }}</dt><dd>{{ u.phone ? (u.phone | phone) : '—' }}</dd>
+        @if (u.staff) { <dt>{{ 'adm.staffType' | t }}</dt><dd>{{ 'adm.staffTypes.' + u.staff.staffType | t }}@if (u.staff.specialty) { · {{ u.staff.specialty }} }@if (u.staff.licenseNo) { · {{ u.staff.licenseNo }} }</dd> }
+        <dt>{{ 'common.status' | t }}</dt><dd><p-tag [severity]="u.status === 'active' ? 'success' : 'warn'" [value]="'adm.userStatus.' + u.status | t" />
+          @if (u.mustChangePassword) { <span class="pill warn">{{ 'adm.mustChange' | t }}</span> } @if (u.failedLogins) { <span class="pill">{{ u.failedLogins }} ×</span> }</dd>
+        <dt>{{ 'adm.mfa' | t }}</dt><dd>{{ (u.mfaEnabled ? 'common.yes' : 'common.no') | t }}</dd>
+        <dt>{{ 'adm.lastLogin' | t }}</dt><dd>{{ u.lastLoginAt ? (u.lastLoginAt | d: true) : ('adm.never' | t) }}</dd>
+      </dl>
+      <div class="stack">
+        <div class="field"><label>{{ 'adm.roles' | t }}</label>
+          <p-multiselect [options]="roleOpts()" [(ngModel)]="userRoles" optionLabel="label" optionValue="value" display="chip" appendTo="body" styleClass="w-full" /></div>
+        <p-button [label]="'adm.saveRoles' | t" icon="pi pi-save" severity="secondary" (onClick)="saveRoles()" [disabled]="!userRoles.length" />
+        @if (u.openSessions?.length) { <div class="small"><b>{{ 'adm.sessions' | t }}</b> : {{ u.openSessions?.length }}</div> }
+      </div>
+    </div>
+    <div class="uacts">
+      @if (u.status === 'disabled') { <p-button [label]="'adm.enable' | t" icon="pi pi-check" severity="success" [outlined]="true" (onClick)="act('enable')" /> }
+      @else { <p-button [label]="'adm.disable' | t" icon="pi pi-ban" severity="danger" [outlined]="true" (onClick)="reasonFor.set('disable')" [disabled]="u.id === auth.me()?.id" /> }
+      @if (u.status === 'locked' || u.lockedUntil) { <p-button [label]="'adm.unlock' | t" icon="pi pi-lock-open" severity="secondary" [outlined]="true" (onClick)="act('unlock')" /> }
+      <p-button [label]="'adm.resetPassword' | t" icon="pi pi-key" severity="secondary" [outlined]="true" (onClick)="askReset()" />
+      <p-button [label]="'adm.revokeSessions' | t" icon="pi pi-sign-out" severity="secondary" [outlined]="true" (onClick)="act('revoke-sessions')" />
+      @if (u.mfaEnabled) { <p-button [label]="'adm.mfaReset' | t" icon="pi pi-shield" severity="secondary" [outlined]="true" (onClick)="reasonFor.set('mfa')" /> }
+    </div>
+  }
+</p-dialog>
+
+<!-- Nouvel utilisateur -->
+<p-dialog [(visible)]="newOpen" [modal]="true" [header]="'adm.newUser' | t" [style]="{ width: 'min(720px, 96vw)' }">
+  <div class="form-grid">
+    <div class="field"><label>{{ 'adm.email' | t }} <span class="req">*</span></label><input pInputText type="email" [(ngModel)]="nu.email" /></div>
+    <div class="field"><label>{{ 'adm.phone' | t }}</label><input pInputText [(ngModel)]="nu.phone" placeholder="034 00 000 00" /></div>
+    <div class="field full"><label>{{ 'adm.roles' | t }} <span class="req">*</span></label><p-multiselect [options]="roleOpts()" [(ngModel)]="nu.roles" optionLabel="label" optionValue="value" display="chip" appendTo="body" styleClass="w-full" /></div>
+    <div class="field"><label>{{ 'adm.staffType' | t }}</label><p-select [options]="staffOpts()" [(ngModel)]="nu.staffType" optionLabel="label" optionValue="value" appendTo="body" /></div>
+    <div class="field"><label>{{ 'adm.title2' | t }}</label><input pInputText [(ngModel)]="nu.title" placeholder="Dr" /></div>
+    <div class="field"><label>{{ 'patient.lastName' | t }} <span class="req">*</span></label><input pInputText [(ngModel)]="nu.lastName" /></div>
+    <div class="field"><label>{{ 'patient.firstName' | t }} <span class="req">*</span></label><input pInputText [(ngModel)]="nu.firstName" /></div>
+    <div class="field"><label>{{ 'adm.department' | t }}</label><p-select [options]="deptOpts" [(ngModel)]="nu.departmentCode" optionLabel="label" optionValue="value" [showClear]="true" appendTo="body" /></div>
+    @if (nu.staffType === 'doctor') { <div class="field"><label>{{ 'adm.specialty' | t }}</label><p-select [options]="specOpts" [(ngModel)]="nu.specialtyCode" optionLabel="label" optionValue="value" [showClear]="true" appendTo="body" /></div> }
+    <div class="field"><label>{{ 'adm.license' | t }}</label><input pInputText [(ngModel)]="nu.licenseNo" /></div>
+  </div>
+  <ng-template #footer><p-button [label]="'common.cancel' | t" [text]="true" severity="secondary" (onClick)="newOpen.set(false)" />
+    <p-button [label]="'common.save' | t" icon="pi pi-check" [disabled]="!newValid()" [loading]="busy()" (onClick)="createUser()" /></ng-template>
+</p-dialog>
+
+<!-- Mot de passe provisoire -->
+<p-dialog [visible]="!!temp()" (visibleChange)="!$event && temp.set(null)" [modal]="true" [closable]="true" [header]="'adm.tempPassword' | t" [style]="{ width: 'min(460px, 96vw)' }">
+  @if (temp(); as tp) {
+    <div class="stack">
+      <div class="small">{{ tp.email }}</div>
+      <div class="pwd mono">{{ tp.password }}</div>
+      <div class="alert-strip"><i class="pi pi-info-circle"></i>{{ 'adm.tempHelp' | t }}</div>
+    </div>
+  }
+  <ng-template #footer><p-button [label]="'adm.copy' | t" icon="pi pi-copy" severity="secondary" [outlined]="true" (onClick)="copy(temp()?.password ?? '')" /><p-button [label]="'common.close' | t" (onClick)="temp.set(null)" /></ng-template>
+</p-dialog>
+
+<p-dialog [visible]="!!reasonFor()" (visibleChange)="!$event && reasonFor.set(null)" [modal]="true" [header]="(reasonFor() === 'disable' ? 'adm.disable' : 'adm.mfaReset') | t" [style]="{ width: 'min(440px, 96vw)' }">
+  <div class="field"><label>{{ 'common.reason' | t }}</label><textarea pTextarea [(ngModel)]="reason" rows="3"></textarea></div>
+  <ng-template #footer><p-button [label]="'common.cancel' | t" [text]="true" severity="secondary" (onClick)="reasonFor.set(null)" />
+    <p-button [label]="'common.confirm' | t" severity="danger" [disabled]="reason.trim().length < 3" (onClick)="doReason()" /></ng-template>
+</p-dialog>
+
+<!-- Permissions d'un rôle -->
+<p-dialog [visible]="!!role()" (visibleChange)="!$event && role.set(null)" [modal]="true" [header]="(role()?.name ?? '') + ' · ' + ('adm.permissions' | t)" [style]="{ width: 'min(900px, 96vw)' }">
+  <div class="permgrid">
+    @for (g of perms(); track g.module) {
+      <div class="pg">
+        <label class="pgh"><p-checkbox [binary]="true" [ngModel]="groupAll(g)" (ngModelChange)="toggleGroup(g, $event)" [disabled]="role()?.code === 'SYSADMIN'" /> <b>{{ moduleLabel(g.module) }}</b></label>
+        @for (p of g.permissions; track p.code) {
+          <label class="pi-row"><p-checkbox [binary]="true" [(ngModel)]="rolePerms[p.code]" [disabled]="role()?.code === 'SYSADMIN'" /><span><span class="mono tiny">{{ p.code }}</span><br /><span class="small">{{ p.description }}</span></span></label>
+        }
+      </div>
+    }
+  </div>
+  <ng-template #footer>
+    @if (role() && !role()!.isSystem) { <p-button [label]="'adm.deleteRole' | t" severity="danger" [text]="true" icon="pi pi-trash" (onClick)="deleteRole(role()!)" [disabled]="role()!.activeUsers > 0" /> }
+    <span class="grow"></span>
+    <p-button [label]="'common.cancel' | t" [text]="true" severity="secondary" (onClick)="role.set(null)" />
+    <p-button [label]="'adm.savePerms' | t" icon="pi pi-save" (onClick)="savePerms()" [disabled]="role()?.code === 'SYSADMIN'" />
+  </ng-template>
+</p-dialog>
+
+<p-dialog [(visible)]="roleNewOpen" [modal]="true" [header]="'adm.newRole' | t" [style]="{ width: 'min(460px, 96vw)' }">
+  <div class="stack">
+    <div class="field"><label>{{ 'adm.code' | t }}</label><input pInputText class="mono" [(ngModel)]="nr.code" placeholder="SAGE_FEMME" /></div>
+    <div class="field"><label>{{ 'adm.name' | t }}</label><input pInputText [(ngModel)]="nr.name" /></div>
+    <div class="field"><label>{{ 'adm.description' | t }}</label><input pInputText [(ngModel)]="nr.description" /></div>
+  </div>
+  <ng-template #footer><p-button [label]="'common.cancel' | t" [text]="true" severity="secondary" (onClick)="roleNewOpen.set(false)" />
+    <p-button [label]="'common.next' | t" icon="pi pi-arrow-right" iconPos="right" [disabled]="!nr.code.trim() || !nr.name.trim()" (onClick)="createRole()" /></ng-template>
+</p-dialog>

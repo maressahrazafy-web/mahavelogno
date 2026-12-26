@@ -1,0 +1,148 @@
+@if (r(); as r) {
+<div class="page">
+  <a [routerLink]="auth.can('lab:collect', 'lab:enter_results', 'lab:validate') ? '/lab' : '/consultations'" class="back"><i class="pi pi-arrow-left"></i> {{ 'lab.title' | t }}</a>
+
+  <div class="card head">
+    <span class="icon-bubble lg"><i class="pi pi-filter"></i></span>
+    <div class="id">
+      <div class="row wrap"><h1 class="mono">{{ r.requestNo }}</h1>
+        <p-tag [severity]="sev(r.status)" [value]="'lab.status.' + r.status | t" />
+        @if (r.priority !== 'routine') { <p-tag [severity]="sev(r.priority)" [value]="'orders.priorities.' + r.priority | t" /> }
+        @if (r.summary.critical) { <span class="pill danger"><i class="pi pi-exclamation-triangle"></i>{{ r.summary.critical }} {{ 'lab.critical' | t }}</span> }
+      </div>
+      <div class="meta">
+        @if (auth.can('patients:read')) { <a [routerLink]="['/patients', r.patient.id]"><b>{{ r.patient.name }}</b></a> } @else { <b>{{ r.patient.name }}</b> }
+        <span class="mono">{{ r.patient.patientNo }}</span>
+        <span>{{ r.patient.age }} {{ 'common.years' | t }} · {{ (r.patient.sex === 'F' ? 'common.female' : 'common.male') | t }}</span>
+        <span><i class="pi pi-user-edit"></i> {{ r.prescriber.name }}</span>
+        <span><i class="pi pi-clock"></i> {{ r.requestedAt | d: true }}</span>
+      </div>
+      @if (r.clinicalInfo) { <div class="small" style="margin-top: 6px"><b>{{ 'lab.clinicalInfo' | t }} :</b> {{ r.clinicalInfo }}</div> }
+      @if (r.cancelledReason) { <div class="small flag" style="margin-top: 6px">{{ r.cancelledReason }}</div> }
+    </div>
+    <div class="acts">
+      @if (anyValidated()) { <p-button [label]="'print.print' | t" icon="pi pi-print" severity="secondary" [outlined]="true" (onClick)="print()" /> }
+      @if (r.status === 'requested' && (auth.can('lab:request') || canCollect())) {
+        <p-button icon="pi pi-times" severity="secondary" [text]="true" [pTooltip]="'lab.cancelRequest' | t" tooltipPosition="bottom" (onClick)="cancelOpen.set(true)" />
+      }
+    </div>
+  </div>
+
+  <div class="progress card">
+    <div class="step" [class.done]="r.samples.length > 0"><i class="pi pi-user"></i>{{ 'lab.stages.to_collect' | t }}</div>
+    <div class="step" [class.done]="hasReceived()"><i class="pi pi-inbox"></i>{{ 'lab.stages.to_receive' | t }}</div>
+    <div class="step" [class.done]="r.summary.entered + r.summary.validated >= r.summary.expected && r.summary.expected > 0"><i class="pi pi-pencil"></i>{{ 'lab.stages.to_enter' | t }}</div>
+    <div class="step" [class.done]="r.status === 'validated'"><i class="pi pi-check-square"></i>{{ 'lab.stages.to_validate' | t }}</div>
+    <span class="grow"></span>
+    <span class="small muted">{{ 'lab.summary' | t: { e: r.summary.entered + r.summary.validated, x: r.summary.expected, v: r.summary.validated } }} · {{ r.summary.total | ar }}</span>
+  </div>
+
+  <div class="layout">
+    <div class="card">
+      <div class="card-title"><h3><i class="pi pi-list"></i> {{ 'lab.results' | t }}</h3>
+        <div class="row">
+          @if (canValidate() && toValidate().length) { <p-button [label]="'lab.validate' | t" icon="pi pi-check-square" severity="success" [loading]="busy()" (onClick)="validate()" /> }
+          @if (canEnter() && active() && hasReceived()) { <p-button [label]="'lab.saveResults' | t" icon="pi pi-save" [loading]="busy()" (onClick)="saveResults()" /> }
+        </div>
+      </div>
+      @if (!hasReceived() && active()) { <div class="alert-strip info" style="margin-bottom: 12px"><i class="pi pi-info-circle"></i>{{ r.samples.length ? ('lab.stages.to_receive' | t) : ('lab.noSample' | t) }}</div> }
+
+      <div class="table-wrap">
+      <table class="res">
+        <thead><tr>
+          <th>{{ 'lab.tests' | t }}</th><th class="val">{{ 'lab.value' | t }}</th><th>{{ 'lab.reference' | t }}</th><th>{{ 'lab.comment' | t }}</th><th>{{ 'common.status' | t }}</th>
+        </tr></thead>
+        @for (it of r.items; track it.id) {
+          <tbody>
+            @if (it.isPanel || it.results.length > 1) {
+              <tr class="panel"><td colspan="5"><b>{{ it.name }}</b> <span class="mono small muted">{{ it.code }}</span>
+                <p-tag [severity]="sev(it.status)" [value]="'lab.status.' + it.status | t" styleClass="ml" /></td></tr>
+            }
+            @for (row of it.results; track row.code) {
+              <tr [class]="flagClass(row.result)">
+                <td><span [class.indent]="it.isPanel || it.results.length > 1">{{ row.name }}</span> <span class="mono small muted">{{ row.code }}</span></td>
+                <td class="val">
+                  @if (editable(row)) {
+                    @if (row.kind === 'choice') {
+                      <p-select [options]="choiceOpts(row)" [(ngModel)]="drafts[row.code].value" optionLabel="label" optionValue="value" [showClear]="true" appendTo="body" styleClass="w-full" />
+                    } @else {
+                      <div class="num"><input pInputText [(ngModel)]="drafts[row.code].value" [attr.inputmode]="row.kind === 'numeric' ? 'decimal' : 'text'" [attr.aria-label]="row.name" />
+                        @if (row.unit) { <span class="muted small">{{ row.unit }}</span> }
+                        @if (row.result?.flag && row.result?.flag !== 'normal') { <span class="fl">{{ row.result!.isCritical ? '⚠ ' : '' }}{{ flagText(row.result!) }}</span> }</div>
+                    }
+                    @if (row.kind !== 'numeric') { <label class="chk small"><p-checkbox [(ngModel)]="drafts[row.code].abnormal" [binary]="true" /> {{ 'lab.abnormal' | t }}</label> }
+                  } @else if (row.result) {
+                    <b class="v">{{ row.result.value }}</b> <span class="muted small">{{ row.result.unit ?? row.unit }}</span>
+                    @if (row.result.flag && row.result.flag !== 'normal') { <span class="fl">{{ row.result.isCritical ? '⚠ ' : '' }}{{ flagText(row.result) }}</span> }
+                  } @else { <span class="muted">—</span> }
+                </td>
+                <td class="small muted">{{ row.reference ?? '' }}</td>
+                <td class="small">
+                  @if (editable(row)) { <input pInputText class="cmt" [(ngModel)]="drafts[row.code].comment" [attr.aria-label]="'lab.comment' | t" /> }
+                  @else { {{ row.result?.comment ?? '' }} }
+                </td>
+                <td>
+                  @if (row.result; as res) {
+                    <div class="row wrap">
+                      @if (res.status === 'entered' && canValidate()) { <p-checkbox [(ngModel)]="selected[res.id]" [binary]="true" [ariaLabel]="'lab.validate' | t" /> }
+                      <p-tag [severity]="sev(res.status)" [value]="'lab.status.' + res.status | t" />
+                      @if (res.status === 'validated' && canEnter()) { <p-button icon="pi pi-pencil" size="small" [text]="true" [rounded]="true" [pTooltip]="'lab.correct' | t" (onClick)="openCorrect(row)" /> }
+                    </div>
+                    <div class="tiny muted">{{ res.validatedBy ? ('lab.validatedBy' | t) + ' ' + res.validatedBy : res.enteredBy ? ('lab.enteredBy' | t) + ' ' + res.enteredBy : '' }}</div>
+                    @for (h of row.history; track h.id) { <div class="tiny muted"><s>{{ h.value }}</s> · {{ h.statusLabel }}</div> }
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        }
+      </table>
+      </div>
+    </div>
+
+    <aside class="card side">
+      <div class="card-title"><h3><i class="pi pi-box"></i> {{ 'lab.samples' | t }}</h3></div>
+      @for (s of r.samples; track s.id) {
+        <div class="sample">
+          <div class="row wrap"><b>{{ s.specimen }}</b><p-tag [severity]="sev(s.status)" [value]="'lab.status.' + s.status | t" /></div>
+          <div class="barcode mono">{{ s.barcode }}</div>
+          <div class="tiny muted">@if (s.collectedAt) { {{ 'lab.status.collected' | t }} {{ s.collectedAt | d: true }} · {{ s.collectedBy }} }</div>
+          @if (s.receivedAt) { <div class="tiny muted">{{ 'lab.received' | t }} {{ s.receivedAt | d: true }}</div> }
+          @if (s.rejectionReason) { <div class="tiny flag">{{ s.rejectionReason }}</div> }
+          @if (s.status === 'collected' && canEnter()) {
+            <div class="row" style="margin-top: 6px">
+              <p-button size="small" [label]="'lab.receive' | t" icon="pi pi-inbox" (onClick)="receive(s)" />
+              <p-button size="small" [label]="'lab.reject' | t" severity="danger" [text]="true" (onClick)="rejectFor.set(s)" />
+            </div>
+          }
+        </div>
+      } @empty { <div class="muted small">{{ 'lab.noSample' | t }}</div> }
+      @if (canCollect() && active() && missingSpecimens().length) {
+        <p-button [label]="'lab.collect' | t" icon="pi pi-plus" styleClass="w-full" [loading]="busy()" (onClick)="collect()" />
+      }
+    </aside>
+  </div>
+</div>
+
+<p-dialog [visible]="!!rejectFor()" (visibleChange)="!$event && rejectFor.set(null)" [modal]="true" [header]="'lab.reject' | t" [style]="{ width: 'min(460px, 96vw)' }">
+  <div class="field"><label for="f-rr">{{ 'lab.rejectReason' | t }}</label><textarea id="f-rr" pTextarea [(ngModel)]="rejectReason" rows="3"></textarea></div>
+  <ng-template #footer><p-button [label]="'common.cancel' | t" [text]="true" severity="secondary" (onClick)="rejectFor.set(null)" /><p-button [label]="'lab.reject' | t" severity="danger" [disabled]="rejectReason.trim().length < 3" (onClick)="doReject()" /></ng-template>
+</p-dialog>
+
+<p-dialog [visible]="!!correctFor()" (visibleChange)="!$event && correctFor.set(null)" [modal]="true" [header]="('lab.correct' | t) + ' · ' + (correctFor()?.name ?? '')" [style]="{ width: 'min(480px, 96vw)' }">
+  <div class="stack">
+    <div class="field"><label for="f-cv">{{ 'lab.value' | t }} @if (correctFor()?.unit) { ({{ correctFor()?.unit }}) }</label>
+      @if (correctFor()?.kind === 'choice') { <p-select inputId="f-cv" [options]="choiceOpts(correctFor()!)" [(ngModel)]="correctValue" optionLabel="label" optionValue="value" appendTo="body" /> }
+      @else { <input id="f-cv" pInputText [(ngModel)]="correctValue" /> }</div>
+    <div class="field"><label for="f-cr">{{ 'lab.correctReason' | t }}</label><textarea id="f-cr" pTextarea [(ngModel)]="correctReason" rows="3"></textarea></div>
+  </div>
+  <ng-template #footer><p-button [label]="'common.cancel' | t" [text]="true" severity="secondary" (onClick)="correctFor.set(null)" /><p-button [label]="'common.save' | t" [disabled]="!correctValue.trim() || correctReason.trim().length < 3" (onClick)="doCorrect()" /></ng-template>
+</p-dialog>
+
+<p-dialog [(visible)]="cancelOpen" [modal]="true" [header]="'lab.cancelRequest' | t" [style]="{ width: 'min(460px, 96vw)' }">
+  <div class="field"><label for="f-lc">{{ 'consult.cancelReason' | t }}</label><textarea id="f-lc" pTextarea [(ngModel)]="cancelReason" rows="3"></textarea></div>
+  <ng-template #footer><p-button [label]="'common.close' | t" [text]="true" severity="secondary" (onClick)="cancelOpen.set(false)" /><p-button [label]="'common.confirm' | t" severity="danger" [disabled]="cancelReason.trim().length < 3" (onClick)="doCancel()" /></ng-template>
+</p-dialog>
+} @else {
+  <div class="page"><p-skeleton height="110px" styleClass="mb-3" /><p-skeleton height="380px" /></div>
+}

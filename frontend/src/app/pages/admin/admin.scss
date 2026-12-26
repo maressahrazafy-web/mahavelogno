@@ -1,0 +1,29 @@
+.filters { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+.filters .grow { min-width: 240px; }
+.chips { display: flex; gap: 4px; flex-wrap: wrap; }
+.ok-i { color: var(--brand); }
+.tiny { font-size: 11.5px; }
+.roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.role { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); }
+.role:hover { border-color: color-mix(in srgb, var(--brand) 40%, white); }
+.role:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.setgroup + .setgroup { margin-top: 14px; }
+.set { display: flex; gap: 16px; align-items: center; padding: 12px 0; border-bottom: 1px dashed var(--line); flex-wrap: wrap; }
+.set:last-child { border-bottom: 0; }
+.set .grow { min-width: 260px; }
+.slabel { font-size: 13.5px; }
+.sval { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.obj { display: flex; gap: 10px; flex-wrap: wrap; }
+.sub { display: flex; flex-direction: column; gap: 2px; }
+.s { width: 110px; } .s.wide { width: 200px; } .arr { width: 260px; }
+:host ::ng-deep .n { width: 120px; text-align: right; }
+.uacts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.dl.one { grid-template-columns: 1fr; gap: 2px; } .dl.one dd { margin-bottom: 8px; }
+.pwd { font-size: 1.6rem; font-weight: 700; letter-spacing: .08em; text-align: center; padding: 14px; background: #ecf7ee; border-radius: 12px; color: var(--brand-ink); user-select: all; }
+.permgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.pg { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.pgh { display: flex; gap: 8px; align-items: center; padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 6px; cursor: pointer; }
+.pi-row { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; cursor: pointer; }
+:host ::ng-deep .p-tabpanels { padding: 16px 0 0; background: transparent; }
+:host ::ng-deep .p-tablist-tab-list { background: transparent; }
+:host ::ng-deep .p-dialog-footer { display: flex; align-items: center; }
